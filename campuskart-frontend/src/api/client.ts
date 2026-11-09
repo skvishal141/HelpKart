@@ -2,7 +2,7 @@ import axios, { AxiosHeaders, type AxiosError } from "axios";
 import { ApiError, type ApiErrorBody } from "../types/api";
 import { clearSession, readSession } from "../utils/storage";
 
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "https://campuskart-backend.onrender.com";
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -24,21 +24,21 @@ apiClient.interceptors.request.use((config) => {
 });
 
 apiClient.interceptors.response.use(
-  (response) => response,
-  (error: AxiosError<ApiErrorBody>) => {
-    const status = error.response?.status ?? 0;
-    const body = error.response?.data;
-    const message = parseApiMessage(error, status);
+    (response) => response,
+    (error: AxiosError<ApiErrorBody>) => {
+      const status = error.response?.status ?? 0;
+      const body = error.response?.data;
+      const message = parseApiMessage(error, status);
 
-    if (isLikelyInvalidSession(status, body)) {
-      clearSession();
-      if (window.location.pathname !== "/login") {
-        window.location.assign("/login?reason=session");
+      if (isLikelyInvalidSession(status, body)) {
+        clearSession();
+        if (window.location.pathname !== "/login") {
+          window.location.assign("/login?reason=session");
+        }
       }
-    }
 
-    return Promise.reject(new ApiError(message, status, body?.error));
-  },
+      return Promise.reject(new ApiError(message, status, body?.error));
+    },
 );
 
 function parseApiMessage(error: AxiosError<ApiErrorBody>, status: number): string {
@@ -48,7 +48,7 @@ function parseApiMessage(error: AxiosError<ApiErrorBody>, status: number): strin
   }
 
   if (!error.response) {
-    return "Unable to reach CampusKart. Confirm the Spring Boot server is running on port 8080.";
+    return "Unable to reach CampusKart. Confirm the Render backend server is running.";
   }
 
   switch (status) {
