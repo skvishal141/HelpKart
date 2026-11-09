@@ -6,7 +6,13 @@ export async function register(payload: RegisterRequest): Promise<Authentication
   return data;
 }
 
-export async function login(payload: LoginRequest): Promise<AuthenticationResponse> {
-  const { data } = await apiClient.post<AuthenticationResponse>("/api/auth/login", payload);
+export async function login(payload: LoginRequest | { email: string; password: string } | string): Promise<AuthenticationResponse> {
+  // If payload was accidentally passed as a raw string (e.g., just the email),
+  // automatically wrap it into the expected object structure to prevent Spring Boot JSON parsing crashes.
+  const requestBody = typeof payload === "string"
+      ? { email: payload, password: "" }
+      : payload;
+
+  const { data } = await apiClient.post<AuthenticationResponse>("/api/auth/login", requestBody);
   return data;
 }
