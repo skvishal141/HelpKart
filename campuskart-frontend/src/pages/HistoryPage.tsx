@@ -7,7 +7,7 @@ import { StatusBadge } from "../components/orders/StatusBadge";
 import type { OrderResponse } from "../types/order";
 import { formatInr } from "../utils/money";
 import { formatTimestamp } from "../utils/status";
-import { ShoppingBag, Truck, ArrowUpRight, ArrowDownLeft } from "lucide-react";
+import { ShoppingBag, Truck } from "lucide-react";
 import { Link } from "react-router-dom";
 
 export function HistoryPage() {
