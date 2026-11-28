@@ -46,7 +46,7 @@ export function AuthPage() {
                 navigate("/app/wallet", { replace: true });
             } else {
                 if (login) {
-                    await login(identifier, password);
+                    await login({ email: identifier, password });
                     window.location.href = "/app/dashboard";
                 } else {
                     throw new Error("Login function not implemented in useAuth.");
