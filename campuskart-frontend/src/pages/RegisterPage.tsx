@@ -1,9 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { ErrorBanner } from "../components/common/ErrorBanner";
-import { Field, inputClass } from "../components/common/FormField";
 import { useAuth } from "../hooks/useAuth";
 import { getErrorMessage } from "../utils/errors";
 import { Mail, Lock, User, Phone, ArrowRight } from "lucide-react";
