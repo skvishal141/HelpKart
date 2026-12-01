@@ -1,8 +1,13 @@
-import { MapPin } from "lucide-react";
+import { MapPin, User } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { OrderResponse, OrderViewerRole } from "../../types/order";
 import { formatInr } from "../../utils/money";
-import { formatTimestamp } from "../../utils/status";
+import {
+  CATEGORY_THEMES,
+  classifyItemName,
+  classifyOrder,
+  formatRelativeAge,
+} from "../../utils/orderCategory";
 import { StatusBadge } from "./StatusBadge";
 
 interface OrderCardProps {
@@ -11,49 +16,137 @@ interface OrderCardProps {
 }
 
 export function OrderCard({ order, viewer }: OrderCardProps) {
+  const { primary, distinctCategories, isMixed } = classifyOrder(order);
+  const CategoryIcon = primary.icon;
+  const age = formatRelativeAge(order.createdAt);
+  const extraCategoriesCount = Math.max(0, distinctCategories.length - 1);
+
   return (
-    <article className="flex h-full flex-col rounded-3xl border border-stone-200 bg-white p-5 shadow-card">
-      <div className="flex items-start justify-between gap-3">
-        <StatusBadge status={order.status} />
-        <p className="text-xs text-ink-500">{formatTimestamp(order.createdAt)}</p>
+    <article
+      className={`flex h-full flex-col rounded-[1.6rem] border ${primary.cardBorder} ${primary.cardBg} p-4 shadow-[0_8px_24px_rgba(15,23,42,0.04)] transition-transform duration-150 hover:-translate-y-0.5`}
+    >
+      {/* Top Row: Category Badge + Time/Status Pill */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${primary.iconBg} ${primary.iconColor}`}
+          >
+            <CategoryIcon className="h-3.5 w-3.5 stroke-[2.2]" />
+          </div>
+          <span
+            className={`truncate text-[11px] font-extrabold uppercase tracking-[0.07em] ${primary.labelColor}`}
+          >
+            {primary.headerLabel}
+          </span>
+          {isMixed && (
+            <span
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${primary.iconBg} ${primary.labelColor}`}
+            >
+              +{extraCategoriesCount} more
+            </span>
+          )}
+        </div>
+
+        {viewer === "available" ? (
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-xs">
+            <span className={`h-1.5 w-1.5 rounded-full ${age.dotClass}`} />
+            {age.label}
+          </span>
+        ) : (
+          <StatusBadge status={order.status} />
+        )}
       </div>
-      <h3 className="mt-4 font-display text-xl text-ink-900">{summarizeItems(order)}</h3>
-      <p className="mt-2 flex items-center gap-2 text-sm text-ink-700">
-        <MapPin className="h-4 w-4 text-campus-600" />
-        {order.deliveryLocation}
-      </p>
-      <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-        <div>
-          <dt className="text-ink-500">Expected total</dt>
-          <dd className="font-semibold">{formatInr(order.expectedTotalAmount)}</dd>
-        </div>
-        <div>
-          <dt className="text-ink-500">{viewer === "supplier" ? "Delivery fee" : "Escrow held"}</dt>
-          <dd className="font-semibold">
-            {viewer === "supplier" ? formatInr(order.supplierDeliveryFee) : formatInr(order.escrowAmount)}
-          </dd>
-        </div>
-      </dl>
-      {viewer !== "available" ? (
-        <p className="mt-3 text-xs text-ink-500">
-          {viewer === "consumer" ? `Runner: ${order.supplierName ?? "Not assigned"}` : `For ${order.consumerName}`}
+
+      {/* Inner White Items List Box */}
+      <div className="mt-3 rounded-2xl bg-white px-3.5 py-1 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+        {order.items && order.items.length > 0 ? (
+          <ul className="divide-y divide-slate-100">
+            {order.items.map((item, idx) => {
+              const itemTheme = CATEGORY_THEMES[classifyItemName(item.productName)];
+              return (
+                <li
+                  key={item.id ?? `${order.id}-item-${idx}`}
+                  className="flex items-center justify-between gap-3 py-2.5"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {isMixed && (
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: itemTheme.dotColor }}
+                      />
+                    )}
+                    <span className="truncate text-[14px] font-semibold text-slate-800">
+                      {item.productName}
+                    </span>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                      isMixed
+                        ? `${itemTheme.qtyBg} ${itemTheme.qtyText}`
+                        : `${primary.qtyBg} ${primary.qtyText}`
+                    }`}
+                  >
+                    × {item.quantity}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="py-3 text-sm font-medium text-slate-600">Campus errand request</p>
+        )}
+      </div>
+
+      {/* Delivery Location & Requester */}
+      <div className="mt-3.5 space-y-1.5 px-0.5 text-[12.5px] text-slate-600">
+        <p className="flex items-center gap-1.5 truncate">
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <span className="truncate">{order.deliveryLocation}</span>
         </p>
-      ) : (
-        <p className="mt-3 text-xs text-ink-500">Requested by {order.consumerName}</p>
-      )}
-      <Link
-        to={`/app/orders/${order.id}?view=${viewer}`}
-        className="mt-5 inline-flex items-center justify-center rounded-full bg-ink-900 px-4 py-2 text-sm font-semibold text-white"
-      >
-        Open details
-      </Link>
+        <p className="flex items-center gap-1.5 truncate">
+          <User className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          {viewer === "consumer" ? (
+            <span>
+              Runner:{" "}
+              <strong className="font-semibold text-slate-800">
+                {order.supplierName ?? "Waiting for runner"}
+              </strong>
+            </span>
+          ) : (
+            <span>
+              Requested by{" "}
+              <strong className="font-semibold text-slate-800">{order.consumerName}</strong>
+            </span>
+          )}
+        </p>
+      </div>
+
+      {/* Footer: Estimated Amount + Action CTA */}
+      <div className="mt-auto flex items-end justify-between gap-3 pt-4 px-0.5">
+        <div>
+          <p className="text-[11px] font-medium text-slate-500">
+            {viewer === "supplier" && order.supplierDeliveryFee != null
+              ? "Delivery earning"
+              : "Estimated amount"}
+          </p>
+          <p className="text-[22px] font-extrabold leading-tight tracking-tight text-slate-900">
+            {viewer === "supplier" && order.supplierDeliveryFee != null
+              ? formatInr(order.supplierDeliveryFee)
+              : formatInr(order.expectedTotalAmount)}
+          </p>
+        </div>
+
+        <Link
+          to={`/app/orders/${order.id}?view=${viewer}`}
+          className={`inline-flex items-center justify-center rounded-full px-5 py-2.5 text-[13px] font-bold text-white shadow-sm transition-all active:scale-95 ${
+            viewer === "available"
+              ? `${primary.buttonBg} ${primary.buttonHover}`
+              : "bg-[#5a32fa] hover:bg-[#4822e0]"
+          }`}
+        >
+          {viewer === "available" ? "Accept Order" : "View Details"}
+        </Link>
+      </div>
     </article>
   );
-}
-
-function summarizeItems(order: OrderResponse): string {
-  if (!order.items?.length) return "Campus request";
-  const first = order.items[0].productName;
-  const extra = order.items.length - 1;
-  return extra > 0 ? `${first} + ${extra} more` : first;
 }
