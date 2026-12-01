@@ -9,13 +9,11 @@ import {
   FileText,
   Info,
   Menu,
-  Package,
   Plus,
   ShoppingBag,
   ShoppingCart,
   Star,
   Truck,
-  X,
   XCircle,
 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -79,7 +77,6 @@ function getInitials(name?: string | null): string {
 function getRequestTitle(order: OrderResponse): string {
   if (!order.items || order.items.length === 0) return "Campus errand request";
   const firstRaw = order.items[0].productName;
-  // Extract optional "(Custom Request Title)" added in CreateRequestPage, else summarize items
   const titleMatch = firstRaw.match(/\(([^)]+)\)\s*$/);
   if (titleMatch?.[1]) {
     return titleMatch[1];
@@ -120,7 +117,6 @@ export function MyRequestsPage() {
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  // Cancel confirmation modal state
   const [cancelTarget, setCancelTarget] = useState<OrderResponse | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -130,7 +126,6 @@ export function MyRequestsPage() {
       setLoading(true);
       setError(null);
       const data = await getMyRequests();
-      // Show newest requests first
       const sorted = [...data].sort(
         (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       );
@@ -281,7 +276,6 @@ export function MyRequestsPage() {
           /* Infographic Empty State */
           <div className="mt-12 flex flex-col items-center px-4 text-center">
             <div className="relative flex h-44 w-44 items-center justify-center rounded-full bg-indigo-100/60">
-              {/* Floating pastel accent tiles matching infographic */}
               <span className="absolute left-3 top-6 h-7 w-7 -rotate-12 rounded-xl bg-emerald-200/80" />
               <span className="absolute right-3 top-5 h-7 w-7 rotate-12 rounded-xl bg-violet-200/90" />
               <span className="absolute bottom-7 left-4 h-5 w-5 rounded-full bg-sky-200/90" />
@@ -520,7 +514,6 @@ export function MyRequestsPage() {
                       {!isCancelled && (
                         <div className="mt-4 px-1">
                           <div className="relative flex items-center justify-between">
-                            {/* Connecting Track */}
                             <div className="absolute left-3 right-3 top-2.5 h-0.5 bg-slate-200" />
                             <div
                               className="absolute left-3 top-2.5 h-0.5 bg-[#5a32fa] transition-all"
@@ -611,7 +604,7 @@ export function MyRequestsPage() {
                         </button>
                       </div>
 
-                      {/* Expandable White Drawer (Items, Instructions, Partner, Breakdown) */}
+                      {/* Expandable White Drawer */}
                       {isExpanded && (
                         <div className="mt-3.5 rounded-2xl bg-white p-3.5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] space-y-3.5">
                           <div>
@@ -729,7 +722,7 @@ export function MyRequestsPage() {
                               setCancelError(null);
                               setCancelTarget(order);
                             }}
-                            className="w-full rounded-full border border-rose-200 bg-white py-2.5 text-xs font-extrabold text-rose-600 shadow-xs transition-colors hover:bg-rose-50"
+                            className="w-full rounded-full border border-rose-200 bg-white py-2.5 text-xs font-extrabold text-rose-600 shadow-sm transition-colors hover:bg-rose-50"
                           >
                             Cancel Request
                           </button>
@@ -769,9 +762,9 @@ export function MyRequestsPage() {
         )}
       </main>
 
-      {/* Cancel Request Confirmation Modal (matching image_ee582a.png) */}
+      {/* Cancel Request Confirmation Modal */}
       {cancelTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 px-5 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 px-5 backdrop-blur-sm">
           <div className="w-full max-w-sm rounded-[1.8rem] bg-white p-6 text-center shadow-2xl">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-50 text-rose-600">
               <XCircle className="h-7 w-7 stroke-[2.2]" />
