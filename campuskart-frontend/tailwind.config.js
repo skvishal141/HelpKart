@@ -4,30 +4,39 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ["Fraunces", "Georgia", "serif"],
-        sans: ["Manrope", "Segoe UI", "sans-serif"],
+        display: ["Plus Jakarta Sans", "Manrope", "Segoe UI", "sans-serif"],
+        sans: ["Plus Jakarta Sans", "Manrope", "Segoe UI", "sans-serif"],
       },
       colors: {
+        brand: {
+          50: "#eef2ff",
+          100: "#e0e7ff",
+          500: "#6366f1",
+          600: "#5a32fa",
+          700: "#4822e0",
+        },
+        // Mapped legacy tokens to your HelpKart home page palette so older pages instantly harmonize
         ink: {
-          950: "#14110f",
-          900: "#1c1917",
-          700: "#44403c",
-          500: "#78716c",
+          950: "#090d16",
+          900: "#0f172a",
+          700: "#334155",
+          500: "#64748b",
         },
         campus: {
-          50: "#f3faf7",
-          100: "#d8f0e6",
-          500: "#0f766e",
-          600: "#0d5f59",
-          800: "#134e4a",
+          50: "#eef2ff",
+          100: "#e0e7ff",
+          500: "#5a32fa",
+          600: "#5a32fa",
+          800: "#3730a3",
         },
         ember: {
-          400: "#f5b942",
-          500: "#e8a317",
+          400: "#fbbf24",
+          500: "#f59e0b",
         },
       },
       boxShadow: {
-        card: "0 16px 40px -24px rgba(20, 17, 15, 0.35)",
+        card: "0 8px 30px rgba(15, 23, 42, 0.05)",
+        brand: "0 12px 28px -8px rgba(90, 50, 250, 0.35)",
       },
     },
   },
