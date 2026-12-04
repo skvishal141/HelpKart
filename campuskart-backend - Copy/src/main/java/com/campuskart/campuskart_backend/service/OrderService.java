@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -31,7 +30,23 @@ public class OrderService {
     private final UserRepository userRepository;
     private final WalletService walletService;
 
-    private static final BigDecimal COMMISSION_PER_UNIT = new BigDecimal("2.00");
+    private static final BigDecimal FEE_BOI = new BigDecimal("5.00");
+    private static final BigDecimal FEE_SHREEJA = new BigDecimal("12.00");
+    private static final BigDecimal FEE_DEFAULT = new BigDecimal("10.00");
+
+    private BigDecimal calculateFixedDeliveryFee(String deliveryLocation) {
+        if (deliveryLocation == null) {
+            return FEE_DEFAULT;
+        }
+        String lower = deliveryLocation.toLowerCase();
+        if (lower.contains("buy from: boi")) {
+            return FEE_BOI;
+        }
+        if (lower.contains("shreeja home foods") || lower.contains("shreeja homes foods")) {
+            return FEE_SHREEJA;
+        }
+        return FEE_DEFAULT;
+    }
 
     @Transactional
     public OrderResponse createOrder(CreateOrderRequest request, String consumerEmail) {
@@ -43,14 +58,12 @@ public class OrderService {
         }
 
         BigDecimal totalExpected = BigDecimal.ZERO;
-        int totalQuantity = 0;
 
         List<OrderItem> orderItems = new ArrayList<>();
         for (OrderItemRequest itemReq : request.getItems()) {
             BigDecimal lineTotal = itemReq.getExpectedPrice()
                     .multiply(BigDecimal.valueOf(itemReq.getQuantity()));
             totalExpected = totalExpected.add(lineTotal);
-            totalQuantity += itemReq.getQuantity();
 
             orderItems.add(OrderItem.builder()
                     .productName(itemReq.getProductName())
@@ -59,11 +72,7 @@ public class OrderService {
                     .build());
         }
 
-        BigDecimal escrow = totalExpected.multiply(new BigDecimal("0.50")).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal commission = COMMISSION_PER_UNIT.multiply(BigDecimal.valueOf(totalQuantity));
-
-        walletService.holdEscrow(consumer, escrow, commission);
-
+        BigDecimal deliveryFee = calculateFixedDeliveryFee(request.getDeliveryLocation());
         String otp = String.format("%04d", new SecureRandom().nextInt(10000));
 
         Order order = Order.builder()
@@ -71,8 +80,9 @@ public class OrderService {
                 .deliveryLocation(request.getDeliveryLocation())
                 .status(OrderStatus.PENDING_ACCEPTANCE)
                 .expectedTotalAmount(totalExpected)
-                .escrowAmount(escrow)
-                .appCommission(commission)
+                .escrowAmount(BigDecimal.ZERO)
+                .appCommission(BigDecimal.ZERO)
+                .supplierDeliveryFee(deliveryFee)
                 .deliveryOtp(otp)
                 .build();
 
@@ -101,7 +111,8 @@ public class OrderService {
         }
 
         order.setSupplier(supplier);
-        order.setSupplierDeliveryFee(deliveryFee);
+        // Always enforce server-side fixed fee based on pickup location
+        order.setSupplierDeliveryFee(calculateFixedDeliveryFee(order.getDeliveryLocation()));
         order.setStatus(OrderStatus.ACCEPTED);
 
         return mapToResponse(orderRepository.save(order));
@@ -142,7 +153,7 @@ public class OrderService {
         }
 
         order.setStatus(OrderStatus.DELIVERED);
-        order.setDeliveredAt(LocalDateTime.now()); // Set timestamp to start the 24-hour chat countdown
+        order.setDeliveredAt(LocalDateTime.now());
 
         Order savedOrder = orderRepository.save(order);
         walletService.settleSuccessfulDelivery(savedOrder);
@@ -164,14 +175,10 @@ public class OrderService {
         order.setStatus(OrderStatus.CANCELLED);
         order.setCancellationReason(reason);
 
-        // Deduct 10% from consumer rating for invalid or empty reasons
         if (reason == null || reason.trim().isEmpty() || reason.equalsIgnoreCase("Changed my mind")) {
             user.setConsumerRating(user.getConsumerRating() * 0.90);
             userRepository.save(user);
         }
-
-        // TODO: Ensure you trigger escrow refund in WalletService here
-        // walletService.refundEscrow(order);
 
         orderRepository.save(order);
     }
@@ -191,7 +198,7 @@ public class OrderService {
 
         if (badService && order.getSupplier() != null) {
             User supplier = order.getSupplier();
-            supplier.setSupplierRating(supplier.getSupplierRating() * 0.90); // 10% penalty
+            supplier.setSupplierRating(supplier.getSupplierRating() * 0.90);
             userRepository.save(supplier);
         }
     }
@@ -231,19 +238,10 @@ public class OrderService {
                         .build())
                 .collect(Collectors.toList());
 
-        // Privacy Masking Logic for Contact Information
-        String supplierPhone = null;
-        if (order.getSupplier() != null) {
-            supplierPhone = order.getSupplier().isPhoneVisible() ? order.getSupplier().getPhoneNumber() : "Hidden - Use Chat";
-        }
-        String consumerPhone = order.getConsumer().isPhoneVisible() ? order.getConsumer().getPhoneNumber() : "Hidden - Use Chat";
-
         return OrderResponse.builder()
                 .id(order.getId())
                 .consumerName(order.getConsumer().getName())
-                // .consumerPhone(consumerPhone) // Uncomment if added to OrderResponse DTO
                 .supplierName(order.getSupplier() != null ? order.getSupplier().getName() : null)
-                // .supplierPhone(supplierPhone) // Uncomment if added to OrderResponse DTO
                 .deliveryLocation(order.getDeliveryLocation())
                 .status(order.getStatus())
                 .expectedTotalAmount(order.getExpectedTotalAmount())
