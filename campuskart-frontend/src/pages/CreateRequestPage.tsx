@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   FileText,
   Info,
+  Lock,
   MapPin,
   Minus,
   Plus,
@@ -46,6 +47,19 @@ const PICKUP_LOCATIONS = [
   "Shreeja Home Foods",
   "Pani Puri",
 ];
+
+function getDeliveryChargeForLocation(location: string): number {
+  const normalized = location.trim().toLowerCase();
+  if (!normalized) return 0;
+  if (normalized === "boi") return 5;
+  if (
+    normalized === "shreeja home foods" ||
+    normalized === "shreeja homes foods"
+  ) {
+    return 12;
+  }
+  return 10;
+}
 
 const CATEGORY_GRID: Array<{
   key: OrderCategoryKey;
@@ -154,9 +168,12 @@ export function CreateRequestPage() {
     return Number.isFinite(num) && num > 0 ? roundMoney(num) : 0;
   }, [estimatedAmountInput]);
 
-  const escrowPreview = roundMoney(parsedEstimatedAmount * 0.5);
-  const commissionPreview = roundMoney(totalUnits * 2);
-  const walletRequiredNow = roundMoney(escrowPreview + commissionPreview);
+  const autoDeliveryCharge = useMemo(
+    () => getDeliveryChargeForLocation(pickupLocation),
+    [pickupLocation],
+  );
+
+  const grandTotal = roundMoney(parsedEstimatedAmount + autoDeliveryCharge);
 
   function handleAddItem() {
     setItems((prev) => [
@@ -335,7 +352,7 @@ export function CreateRequestPage() {
                     setPickupLocation(e.target.value);
                     setPickupDropdownOpen(true);
                   }}
-                  placeholder="Select or type shop (e.g., Pizza Point, BOI)"
+                  placeholder="Select or type shop (e.g., BOI, Pizza Point)"
                   className="w-full rounded-2xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-16 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#5a32fa] focus:bg-white focus:outline-none"
                 />
                 <div className="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1">
@@ -373,6 +390,7 @@ export function CreateRequestPage() {
                         const isSelected =
                           pickupLocation.trim().toLowerCase() ===
                           location.toLowerCase();
+                        const fee = getDeliveryChargeForLocation(location);
                         return (
                           <li key={location}>
                             <button
@@ -388,14 +406,17 @@ export function CreateRequestPage() {
                               }`}
                             >
                               <span>{location}</span>
-                              {isSelected ? <Check className="h-4 w-4" /> : null}
+                              <span className="flex items-center gap-2 text-xs font-bold text-slate-500">
+                                {formatInr(fee)}
+                                {isSelected ? <Check className="h-4 w-4 text-[#5a32fa]" /> : null}
+                              </span>
                             </button>
                           </li>
                         );
                       })
                     ) : (
                       <li className="px-3 py-2 text-xs font-medium text-slate-500">
-                        No matching preset — using “{pickupLocation.trim()}”
+                        Custom shop “{pickupLocation.trim()}” — Delivery charge ₹10
                       </li>
                     )}
                   </ul>
@@ -583,7 +604,7 @@ export function CreateRequestPage() {
             </button>
           </section>
 
-          {/* Section 3: Amount */}
+          {/* Section 3: Amount & Fixed Delivery Charge */}
           <section className="rounded-[1.6rem] border border-slate-100 bg-white p-4 shadow-[0_8px_28px_rgba(15,23,42,0.04)]">
             <div className="flex items-center gap-2.5">
               <div
@@ -596,7 +617,7 @@ export function CreateRequestPage() {
 
             <div className="mt-3">
               <label className="block text-xs font-bold text-slate-600">
-                Estimated item amount
+                Estimated product amount
               </label>
               <div
                 className={`mt-1.5 flex items-center gap-2.5 rounded-2xl border px-3 py-2 ${activeTheme.cardBg} ${activeTheme.cardBorder}`}
@@ -616,6 +637,28 @@ export function CreateRequestPage() {
                   placeholder="240"
                   className="w-full bg-transparent text-base font-extrabold text-slate-900 placeholder:font-semibold placeholder:text-slate-400 focus:outline-none"
                 />
+              </div>
+            </div>
+
+            {/* Auto-filled, Locked Delivery Charge */}
+            <div className="mt-3.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-slate-600">
+                  Delivery charge (Auto-filled)
+                </label>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
+                  <Lock className="h-3 w-3" /> Fixed
+                </span>
+              </div>
+              <div className="mt-1.5 flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                <span className="text-xs font-medium text-slate-500">
+                  {pickupLocation.trim()
+                    ? `Based on ${pickupLocation.trim()}`
+                    : "Select a pickup location above"}
+                </span>
+                <span className="text-base font-extrabold text-slate-900">
+                  {formatInr(autoDeliveryCharge)}
+                </span>
               </div>
             </div>
           </section>
@@ -639,24 +682,32 @@ export function CreateRequestPage() {
             />
           </section>
 
-          {/* Estimated Total Summary Pill */}
+          {/* Total Calculation Summary Pill (Products + Delivery Charge only) */}
           <div
             className={`rounded-2xl border px-4 py-3.5 ${activeTheme.cardBg} ${activeTheme.cardBorder}`}
           >
-            <div className="flex items-center justify-between">
+            <div className="space-y-1 text-xs font-medium text-slate-600">
+              <div className="flex items-center justify-between">
+                <span>Estimated products charge</span>
+                <span className="font-bold text-slate-800">
+                  {formatInr(parsedEstimatedAmount)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span>Delivery charge</span>
+                <span className="font-bold text-slate-800">
+                  {formatInr(autoDeliveryCharge)}
+                </span>
+              </div>
+            </div>
+            <div className="mt-2.5 flex items-center justify-between border-t border-slate-200/70 pt-2.5">
               <span className={`text-sm font-extrabold ${activeTheme.labelColor}`}>
-                Estimated total:
+                Total amount:
               </span>
               <span className={`text-2xl font-black tracking-tight ${activeTheme.labelColor}`}>
-                {formatInr(parsedEstimatedAmount)}
+                {formatInr(grandTotal)}
               </span>
             </div>
-            {parsedEstimatedAmount > 0 && (
-              <p className="mt-1 text-[11px] font-medium text-slate-600">
-                Wallet lock now: {formatInr(walletRequiredNow)} (50% escrow{" "}
-                {formatInr(escrowPreview)} + ₹2/unit fee {formatInr(commissionPreview)})
-              </p>
-            )}
           </div>
 
           {/* Submit Button */}
@@ -666,7 +717,7 @@ export function CreateRequestPage() {
             className={`flex w-full items-center justify-center gap-2 rounded-full py-4 text-base font-extrabold text-white shadow-lg transition-all active:scale-[0.99] disabled:opacity-60 ${activeTheme.buttonBg} ${activeTheme.buttonHover}`}
           >
             {submitting ? (
-              "Locking escrow…"
+              "Placing request…"
             ) : (
               <>
                 Place Request <ArrowRight className="h-5 w-5" />
