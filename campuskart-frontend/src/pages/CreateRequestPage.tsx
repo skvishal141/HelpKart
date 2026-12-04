@@ -1,7 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowRight,
   Bell,
   Check,
+  ChevronDown,
   ChevronLeft,
   FileText,
   Info,
@@ -10,10 +12,11 @@ import {
   Plus,
   ShoppingBag,
   ShoppingCart,
+  Store,
   Trash2,
   Users,
   Wallet,
-  ArrowRight,
+  X,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { createOrder } from "../api/ordersApi";
@@ -31,6 +34,18 @@ interface DraftItem {
   productName: string;
   quantity: number;
 }
+
+const PICKUP_LOCATIONS = [
+  "BOI",
+  "Pizza Point",
+  "Shawariya",
+  "Apna Super Market",
+  "Milan",
+  "T3",
+  "Chai Chowk",
+  "Shreeja Home Foods",
+  "Pani Puri",
+];
 
 const CATEGORY_GRID: Array<{
   key: OrderCategoryKey;
@@ -89,8 +104,11 @@ function createRowId(): string {
 
 export function CreateRequestPage() {
   const navigate = useNavigate();
+  const pickupRef = useRef<HTMLDivElement>(null);
 
   const [requestTitle, setRequestTitle] = useState("");
+  const [pickupLocation, setPickupLocation] = useState("");
+  const [pickupDropdownOpen, setPickupDropdownOpen] = useState(false);
   const [deliveryLocation, setDeliveryLocation] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<OrderCategoryKey>("FOOD");
   const [items, setItems] = useState<DraftItem[]>([
@@ -104,6 +122,22 @@ export function CreateRequestPage() {
   const activeTheme = CATEGORY_THEMES[selectedCategory];
   const activeGridMeta =
     CATEGORY_GRID.find((c) => c.key === selectedCategory) ?? CATEGORY_GRID[0];
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (pickupRef.current && !pickupRef.current.contains(event.target as Node)) {
+        setPickupDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const filteredPickupLocations = useMemo(() => {
+    const q = pickupLocation.trim().toLowerCase();
+    if (!q) return PICKUP_LOCATIONS;
+    return PICKUP_LOCATIONS.filter((loc) => loc.toLowerCase().includes(q));
+  }, [pickupLocation]);
 
   const validItems = useMemo(
     () => items.filter((item) => item.productName.trim().length > 0),
@@ -155,6 +189,11 @@ export function CreateRequestPage() {
     e.preventDefault();
     setErrorMessage(null);
 
+    if (pickupLocation.trim().length < 2) {
+      setErrorMessage("Please select or type where the runner should buy the product.");
+      return;
+    }
+
     if (deliveryLocation.trim().length < 3) {
       setErrorMessage("Please enter your delivery location (e.g., Hostel B, Room 214).");
       return;
@@ -170,7 +209,6 @@ export function CreateRequestPage() {
       return;
     }
 
-    // Distribute total estimated amount cleanly across item quantities so backend expectedTotalAmount matches
     const unitPrice = Math.max(
       1,
       roundMoney(parsedEstimatedAmount / Math.max(1, totalUnits)),
@@ -188,9 +226,10 @@ export function CreateRequestPage() {
       };
     });
 
+    const baseLocation = `Buy from: ${pickupLocation.trim()} → ${deliveryLocation.trim()}`;
     const formattedLocation = instructions.trim()
-      ? `${deliveryLocation.trim()} — Note: ${instructions.trim()}`
-      : deliveryLocation.trim();
+      ? `${baseLocation} — Note: ${instructions.trim()}`
+      : baseLocation;
 
     try {
       setSubmitting(true);
@@ -208,7 +247,7 @@ export function CreateRequestPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-indigo-50/60 via-[#FAF9F7] to-slate-50 pb-28">
-      {/* Top Header matching Infographic + Home Page */}
+      {/* Top Header */}
       <header className="sticky top-0 z-20 flex items-center justify-between bg-[#FAF9F7]/90 px-4 py-4 backdrop-blur-md">
         <button
           type="button"
@@ -278,6 +317,90 @@ export function CreateRequestPage() {
                 placeholder="Snacks and notebooks for tonight"
                 className={`mt-1.5 w-full rounded-2xl border px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none ${activeTheme.cardBg} ${activeTheme.cardBorder}`}
               />
+            </div>
+
+            {/* Buy From / Pickup Location (Searchable Scrollable Dropdown) */}
+            <div className="mt-3.5" ref={pickupRef}>
+              <label className="block text-xs font-bold text-slate-700">
+                Buy from (Shop / Pickup location)
+              </label>
+              <div className="relative mt-1.5">
+                <Store className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  required
+                  value={pickupLocation}
+                  onFocus={() => setPickupDropdownOpen(true)}
+                  onChange={(e) => {
+                    setPickupLocation(e.target.value);
+                    setPickupDropdownOpen(true);
+                  }}
+                  placeholder="Select or type shop (e.g., Pizza Point, BOI)"
+                  className="w-full rounded-2xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-16 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#5a32fa] focus:bg-white focus:outline-none"
+                />
+                <div className="absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center gap-1">
+                  {pickupLocation ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPickupLocation("");
+                        setPickupDropdownOpen(true);
+                      }}
+                      aria-label="Clear pickup location"
+                      className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setPickupDropdownOpen((prev) => !prev)}
+                    aria-label="Toggle pickup locations"
+                    className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  >
+                    <ChevronDown
+                      className={`h-4 w-4 transition-transform ${
+                        pickupDropdownOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {pickupDropdownOpen ? (
+                  <ul className="absolute z-30 mt-1.5 max-h-48 w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                    {filteredPickupLocations.length > 0 ? (
+                      filteredPickupLocations.map((location) => {
+                        const isSelected =
+                          pickupLocation.trim().toLowerCase() ===
+                          location.toLowerCase();
+                        return (
+                          <li key={location}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPickupLocation(location);
+                                setPickupDropdownOpen(false);
+                              }}
+                              className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-semibold transition-colors ${
+                                isSelected
+                                  ? "bg-indigo-50 text-[#5a32fa]"
+                                  : "text-slate-700 hover:bg-slate-50"
+                              }`}
+                            >
+                              <span>{location}</span>
+                              {isSelected ? <Check className="h-4 w-4" /> : null}
+                            </button>
+                          </li>
+                        );
+                      })
+                    ) : (
+                      <li className="px-3 py-2 text-xs font-medium text-slate-500">
+                        No matching preset — using “{pickupLocation.trim()}”
+                      </li>
+                    )}
+                  </ul>
+                ) : null}
+              </div>
             </div>
 
             {/* Delivery Location */}
@@ -412,7 +535,7 @@ export function CreateRequestPage() {
                     />
 
                     {/* Quantity Stepper (- qty +) */}
-                    <div className="flex items-center gap-2 rounded-xl bg-white px-2 py-1 shadow-xs border border-slate-100">
+                    <div className="flex items-center gap-2 rounded-xl border border-slate-100 bg-white px-2 py-1 shadow-sm">
                       <button
                         type="button"
                         onClick={() => handleStepQuantity(item.id, -1)}
@@ -439,7 +562,7 @@ export function CreateRequestPage() {
                         type="button"
                         onClick={() => handleRemoveItem(item.id)}
                         aria-label="Remove item"
-                        className="p-1 text-slate-400 hover:text-rose-600 transition-colors"
+                        className="p-1 text-slate-400 transition-colors hover:text-rose-600"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
