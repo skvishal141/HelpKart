@@ -12,8 +12,8 @@ public class HealthController {
     @GetMapping({"/", "/health"})
     public ResponseEntity> health() {
         return ResponseEntity.ok(Map.of(
-            "status", "UP",
-            "service", "HelpKart Backend"
+                "status", "UP",
+                "service", "HelpKart Backend"
         ));
     }
 }
