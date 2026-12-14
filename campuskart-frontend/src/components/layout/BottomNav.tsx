@@ -1,8 +1,41 @@
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Home, Package, User } from "lucide-react";
 
 export function BottomNav() {
     const location = useLocation();
+    const [isVisible, setIsVisible] = useState(true);
+
+    useEffect(() => {
+        let lastScrollY = window.scrollY;
+        const threshold = 10;
+
+        const handleScroll = () => {
+            const currentScrollY = window.scrollY;
+
+            // Always show when near the top of the page
+            if (currentScrollY < 20) {
+                setIsVisible(true);
+                lastScrollY = currentScrollY;
+                return;
+            }
+
+            const diff = currentScrollY - lastScrollY;
+            if (Math.abs(diff) < threshold) return;
+
+            // Hide on scroll down, show on scroll up
+            setIsVisible(diff < 0);
+            lastScrollY = currentScrollY;
+        };
+
+        window.addEventListener("scroll", handleScroll, { passive: true });
+        return () => window.removeEventListener("scroll", handleScroll);
+    }, []);
+
+    // Always show the bar again when switching tabs
+    useEffect(() => {
+        setIsVisible(true);
+    }, [location.pathname]);
 
     const navItems = [
         { name: "My Orders", path: "/app/requests", icon: Package },
@@ -11,29 +44,44 @@ export function BottomNav() {
     ];
 
     return (
-        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-100 rounded-t-3xl shadow-[0_-4px_20px_-10px_rgba(0,0,0,0.1)] px-6 py-4 z-50">
-            <div className="flex justify-between items-center max-w-md mx-auto">
+        <nav
+            className={`fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-slate-200 pb-[env(safe-area-inset-bottom)] transition-transform duration-300 ease-in-out ${
+                isVisible ? "translate-y-0" : "translate-y-full"
+            }`}
+        >
+            <div className="flex items-center justify-around h-16 max-w-md mx-auto">
                 {navItems.map((item) => {
-                    // FIXED: Use exact path matching instead of .includes()
                     const isActive = location.pathname === item.path;
                     return (
                         <Link
                             key={item.name}
                             to={item.path}
-                            className={`flex flex-col items-center gap-1.5 transition-colors ${
-                                isActive ? "text-indigo-600" : "text-slate-400 hover:text-slate-600"
+                            className={`relative flex flex-col items-center justify-center flex-1 h-full gap-1 transition-colors ${
+                                isActive
+                                    ? "text-indigo-600"
+                                    : "text-slate-500 hover:text-slate-800"
                             }`}
                         >
-                            <div className={`p-2 rounded-xl ${isActive ? "bg-indigo-50" : ""}`}>
-                                <item.icon className={`w-6 h-6 ${isActive ? "fill-indigo-600" : ""}`} strokeWidth={isActive ? 2.5 : 2} />
-                            </div>
-                            <span className={`text-xs font-semibold ${isActive ? "text-indigo-600" : "text-slate-500"}`}>
+                            {/* LinkedIn-style top active indicator */}
+                            {isActive && (
+                                <span className="absolute top-0 left-4 right-4 h-[2.5px] bg-indigo-600 rounded-b-full" />
+                            )}
+
+                            <item.icon
+                                className="w-5 h-5"
+                                strokeWidth={isActive ? 2.4 : 1.8}
+                            />
+                            <span
+                                className={`text-[11px] leading-none ${
+                                    isActive ? "font-semibold text-indigo-600" : "font-medium text-slate-500"
+                                }`}
+                            >
                                 {item.name}
                             </span>
                         </Link>
                     );
                 })}
             </div>
-        </div>
+        </nav>
     );
 }
