@@ -154,39 +154,55 @@ export function MyRequestsPage() {
   const viewerParam = isRunsMode ? "supplier" : "consumer";
   const orders = isRunsMode ? runs : requests;
 
+  // Non-cancelled orders only (default view, counters, and active runs count)
+  const nonCancelledOrders = useMemo(
+    () => orders.filter((o) => o.status !== "CANCELLED"),
+    [orders],
+  );
+
+  const activeRunsCount = useMemo(
+    () => runs.filter((o) => o.status !== "CANCELLED").length,
+    [runs],
+  );
+
+  const cancelledCount = useMemo(
+    () => orders.filter((o) => o.status === "CANCELLED").length,
+    [orders],
+  );
+
   function toggleMode() {
     setActiveTab("ALL");
     setMode((prev) => (prev === "REQUESTS" ? "RUNS" : "REQUESTS"));
   }
 
   const stats = useMemo(() => {
-    const total = orders.length;
-    const active = orders.filter(
+    const total = nonCancelledOrders.length;
+    const active = nonCancelledOrders.filter(
       (o) =>
         o.status === "PENDING_ACCEPTANCE" ||
         o.status === "ACCEPTED" ||
         o.status === "PURCHASED",
     ).length;
-    const completed = orders.filter((o) => o.status === "DELIVERED").length;
+    const completed = nonCancelledOrders.filter((o) => o.status === "DELIVERED").length;
     return { total, active, completed };
-  }, [orders]);
+  }, [nonCancelledOrders]);
 
   const filteredOrders = useMemo(() => {
     switch (activeTab) {
       case "PENDING":
-        return orders.filter((o) => o.status === "PENDING_ACCEPTANCE");
+        return nonCancelledOrders.filter((o) => o.status === "PENDING_ACCEPTANCE");
       case "ACCEPTED":
-        return orders.filter((o) => o.status === "ACCEPTED");
+        return nonCancelledOrders.filter((o) => o.status === "ACCEPTED");
       case "PURCHASED":
-        return orders.filter((o) => o.status === "PURCHASED");
+        return nonCancelledOrders.filter((o) => o.status === "PURCHASED");
       case "DELIVERED":
-        return orders.filter((o) => o.status === "DELIVERED");
+        return nonCancelledOrders.filter((o) => o.status === "DELIVERED");
       case "CANCELLED":
         return orders.filter((o) => o.status === "CANCELLED");
       default:
-        return orders;
+        return nonCancelledOrders;
     }
-  }, [orders, activeTab]);
+  }, [orders, nonCancelledOrders, activeTab]);
 
   function toggleExpand(orderId: string) {
     setExpandedIds((prev) => ({ ...prev, [orderId]: !prev[orderId] }));
@@ -220,7 +236,7 @@ export function MyRequestsPage() {
     { key: "ACCEPTED", label: "Accepted", dotColor: "#5a32fa" },
     { key: "PURCHASED", label: "Purchased", dotColor: "#ea580c" },
     { key: "DELIVERED", label: "Delivered", dotColor: "#16a34a" },
-    { key: "CANCELLED", label: "Cancelled", dotColor: "#64748b" },
+    { key: "CANCELLED", label: "Cancelled", dotColor: "#64748b", count: cancelledCount },
   ];
 
   return (
@@ -260,8 +276,8 @@ export function MyRequestsPage() {
             </h1>
             <p className="mt-0.5 text-[13.5px] font-medium text-slate-500">
               {isRunsMode
-                ? "Deliveries you’ve accepted and completed."
-                : "Keep track of everything you’ve requested."}
+                ? "Active deliveries you’ve accepted and completed."
+                : "Active requests you’ve placed."}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -273,9 +289,9 @@ export function MyRequestsPage() {
             >
               <Repeat className="h-3.5 w-3.5 stroke-[2.5]" />
               {isRunsMode ? "Requests" : "My Runs"}
-              {!isRunsMode && runs.length > 0 && (
+              {!isRunsMode && activeRunsCount > 0 && (
                 <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-black text-[#5a32fa]">
-                  {runs.length}
+                  {activeRunsCount}
                 </span>
               )}
             </button>
@@ -296,7 +312,7 @@ export function MyRequestsPage() {
           <div className="mt-6">
             <ErrorBanner message={error} onRetry={() => void load()} />
           </div>
-        ) : orders.length === 0 ? (
+        ) : nonCancelledOrders.length === 0 && activeTab !== "CANCELLED" ? (
           /* Infographic Empty State */
           <div className="mt-12 flex flex-col items-center px-4 text-center">
             <div className="relative flex h-44 w-44 items-center justify-center rounded-full bg-indigo-100/60">
@@ -316,7 +332,7 @@ export function MyRequestsPage() {
             </div>
 
             <h2 className="mt-6 text-2xl font-extrabold tracking-tight text-slate-900">
-              {isRunsMode ? "No accepted runs yet" : "No requests yet"}
+              {isRunsMode ? "No active runs yet" : "No active requests"}
             </h2>
             <p className="mt-2 max-w-xs text-sm font-medium leading-relaxed text-slate-500">
               {isRunsMode
@@ -324,26 +340,37 @@ export function MyRequestsPage() {
                 : "Your next request is just a few taps away."}
             </p>
 
-            <Link
-              to={isRunsMode ? "/app/available" : "/app/create"}
-              className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#5a32fa] px-7 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-indigo-200 transition-transform hover:bg-[#4822e0] active:scale-95"
-            >
-              {isRunsMode ? (
-                <>
-                  <Truck className="h-4 w-4 stroke-[2.5]" />
-                  Browse Open Orders
-                </>
-              ) : (
-                <>
-                  <Plus className="h-4 w-4 stroke-[2.8]" />
-                  Place a Request
-                </>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                to={isRunsMode ? "/app/available" : "/app/create"}
+                className="inline-flex items-center gap-2 rounded-full bg-[#5a32fa] px-7 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-indigo-200 transition-transform hover:bg-[#4822e0] active:scale-95"
+              >
+                {isRunsMode ? (
+                  <>
+                    <Truck className="h-4 w-4 stroke-[2.5]" />
+                    Browse Open Orders
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4 stroke-[2.8]" />
+                    Place a Request
+                  </>
+                )}
+              </Link>
+              {cancelledCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("CANCELLED")}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-5 py-3.5 text-xs font-extrabold text-slate-700 hover:bg-slate-50"
+                >
+                  View Cancelled ({cancelledCount})
+                </button>
               )}
-            </Link>
+            </div>
           </div>
         ) : (
           <>
-            {/* 3 Summary Stat Cards (Total, Active, Completed) */}
+            {/* 3 Summary Stat Cards (Active-only Total, Active, Completed) */}
             <div className="mt-5 grid grid-cols-3 gap-3">
               <div className="rounded-[1.35rem] border border-slate-100 bg-white p-3.5 shadow-[0_6px_20px_rgba(15,23,42,0.03)]">
                 <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
@@ -421,10 +448,16 @@ export function MyRequestsPage() {
               {filteredOrders.length === 0 ? (
                 <div className="rounded-3xl border border-slate-100 bg-white p-8 text-center">
                   <p className="text-sm font-bold text-slate-800">
-                    {isRunsMode ? "No runs in this status" : "No requests in this status"}
+                    {activeTab === "CANCELLED"
+                      ? isRunsMode
+                        ? "No cancelled runs"
+                        : "No cancelled requests"
+                      : isRunsMode
+                        ? "No runs in this status"
+                        : "No requests in this status"}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    Switch back to All to view your other {isRunsMode ? "runs" : "requests"}.
+                    Switch back to All to view your active {isRunsMode ? "runs" : "requests"}.
                   </p>
                 </div>
               ) : (
@@ -861,7 +894,7 @@ export function MyRequestsPage() {
                 type="button"
                 disabled={cancelling}
                 onClick={() => setCancelTarget(null)}
-                className="rounded-full bg-slate-900 py-3 text-xs font-extrabold text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
+                className="rounded-full bg-slate-900 py-3 text-xs font-extrabold text-white hover:bg-slate-800 transition-colors disabled:opacity-60"
               >
                 Keep Request
               </button>
@@ -869,7 +902,7 @@ export function MyRequestsPage() {
                 type="button"
                 disabled={cancelling}
                 onClick={() => void handleConfirmCancel()}
-                className="rounded-full border border-rose-200 bg-rose-50 py-3 text-xs font-extrabold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60"
+                className="rounded-full border border-rose-200 bg-rose-50 py-3 text-xs font-extrabold text-rose-700 hover:bg-rose-100 transition-colors disabled:opacity-60"
               >
                 {cancelling ? "Cancelling…" : "Yes, Cancel"}
               </button>
