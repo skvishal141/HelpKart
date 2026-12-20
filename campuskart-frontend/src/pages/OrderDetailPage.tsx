@@ -11,7 +11,6 @@ import {
   markPurchased,
   rateSupplier,
 } from "../api/ordersApi";
-import { ChatPanel } from "../components/chat/ChatPanel";
 import { ConfirmDialog } from "../components/common/ConfirmDialog";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { Field, inputClass } from "../components/common/FormField";
@@ -19,7 +18,6 @@ import { Spinner } from "../components/common/Spinner";
 import { SuccessBanner } from "../components/common/SuccessBanner";
 import { OtpPanel } from "../components/orders/OtpPanel";
 import { StatusBadge } from "../components/orders/StatusBadge";
-import { useAuth } from "../hooks/useAuth";
 import type { OrderResponse, OrderViewerRole } from "../types/order";
 import { getErrorMessage } from "../utils/errors";
 import { formatInr } from "../utils/money";
@@ -30,7 +28,6 @@ export function OrderDetailPage() {
   const { orderId } = useParams();
   const [params] = useSearchParams();
   const view = (params.get("view") as OrderViewerRole | null) ?? "consumer";
-  const { session } = useAuth();
   const navigate = useNavigate();
   const [order, setOrder] = useState<OrderResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -121,358 +118,347 @@ export function OrderDetailPage() {
   const fixedFee = order.supplierDeliveryFee ?? 0;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-      <section className="space-y-4">
-        {/* Status Pill & Timestamp */}
-        <div className="flex flex-wrap items-center gap-3">
-          <StatusBadge status={order.status} />
-          <p className="text-sm font-medium text-slate-500">
-            {formatTimestamp(order.createdAt)}
-          </p>
-        </div>
+    <div className="mx-auto max-w-md space-y-4 pb-24">
+      {/* Status Pill & Timestamp */}
+      <div className="flex flex-wrap items-center gap-3">
+        <StatusBadge status={order.status} />
+        <p className="text-sm font-medium text-slate-500">
+          {formatTimestamp(order.createdAt)}
+        </p>
+      </div>
 
-        <h1 className="font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-          Request details
-        </h1>
+      <h1 className="font-display text-3xl font-extrabold tracking-tight text-slate-900">
+        Request details
+      </h1>
 
-        {error ? <ErrorBanner message={error} /> : null}
-        {notice ? <SuccessBanner message={notice} /> : null}
+      {error ? <ErrorBanner message={error} /> : null}
+      {notice ? <SuccessBanner message={notice} /> : null}
 
-        {/* Main Category-Themed Request Card */}
-        <div
-          className={`space-y-4 rounded-[1.75rem] border ${primary.cardBorder} ${primary.cardBg} p-4 shadow-[0_8px_24px_rgba(15,23,42,0.04)] sm:p-5`}
-        >
-          {/* Category Header */}
-          <div className="flex items-center gap-2.5">
-            <div
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${primary.iconBg} ${primary.iconColor}`}
-            >
-              <CategoryIcon className="h-4 w-4 stroke-[2.2]" />
-            </div>
-            <span
-              className={`text-xs font-extrabold uppercase tracking-[0.08em] ${primary.labelColor}`}
-            >
-              {primary.headerLabel}
-            </span>
-          </div>
-
-          {/* Deliver To */}
-          <div>
-            <p
-              className={`mb-2 text-[11px] font-extrabold uppercase tracking-[0.08em] ${primary.labelColor}`}
-            >
-              Deliver to
-            </p>
-            <div className="rounded-2xl bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
-              <div className="flex items-center gap-3">
-                <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${primary.iconBg} ${primary.iconColor}`}
-                >
-                  <MapPin className="h-5 w-5" />
-                </div>
-                <p className="text-[16px] font-bold leading-snug text-slate-900">
-                  {order.deliveryLocation}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Consumer & Runner Cards */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
-              <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${primary.iconBg} ${primary.iconColor}`}
-              >
-                {consumerInitial}
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium text-slate-400">
-                  Consumer
-                </p>
-                <p className="truncate text-sm font-bold text-slate-900">
-                  {order.consumerName}
-                </p>
-              </div>
-            </div>
-
-            <div
-              className={`flex items-center gap-3 rounded-2xl p-3 ${
-                order.supplierName
-                  ? "bg-white shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
-                  : `border border-dashed ${primary.cardBorder} bg-white/60`
-              }`}
-            >
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600">
-                <Truck className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium text-slate-400">Runner</p>
-                <p
-                  className={`truncate text-sm font-bold ${
-                    order.supplierName ? "text-slate-900" : primary.labelColor
-                  }`}
-                >
-                  {order.supplierName ?? "Unassigned"}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Requested Items */}
-          <div>
-            <p
-              className={`mb-2 text-[11px] font-extrabold uppercase tracking-[0.08em] ${primary.labelColor}`}
-            >
-              Requested items
-            </p>
-            <div className="rounded-2xl bg-white px-4 py-1 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
-              <ul className="divide-y divide-slate-100">
-                {order.items?.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-center justify-between gap-3 py-3"
-                  >
-                    <span className="text-sm font-bold text-slate-900">
-                      {item.productName}
-                    </span>
-                    <div className="flex shrink-0 items-center gap-2.5">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${primary.qtyBg} ${primary.qtyText}`}
-                      >
-                        × {item.quantity}
-                      </span>
-                      <span className="text-sm font-extrabold text-slate-900">
-                        {formatInr(item.expectedPrice)}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          {/* Price Breakdown */}
-          <div>
-            <p
-              className={`mb-2 text-[11px] font-extrabold uppercase tracking-[0.08em] ${primary.labelColor}`}
-            >
-              Price breakdown
-            </p>
-            <div className="rounded-2xl bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
-              <div className="flex items-center justify-between pb-3">
-                <span className="text-sm font-bold text-slate-900">
-                  Expected total
-                </span>
-                <span className={`text-lg font-extrabold ${primary.labelColor}`}>
-                  {formatInr(order.expectedTotalAmount)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between border-t border-slate-100 pt-3">
-                <span className="text-sm font-medium text-slate-600">
-                  Delivery charge
-                </span>
-                <span className="text-sm font-extrabold text-emerald-700">
-                  {formatInr(fixedFee)}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Consumer OTP Panel */}
-        {isConsumer ? <OtpPanel otp={order.deliveryOtp} /> : null}
-
-        {/* Open Chat Inbox Button */}
-        {chatEnabled ? (
-          <button
-            type="button"
-            onClick={() => navigate(`/app/chats?orderId=${order.id}`)}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#5a32fa] px-4 py-3.5 text-sm font-bold text-white shadow-md shadow-indigo-200 transition-all hover:bg-[#4822e0] active:scale-[0.98]"
+      {/* Main Category-Themed Request Card */}
+      <div
+        className={`space-y-4 rounded-[1.75rem] border ${primary.cardBorder} ${primary.cardBg} p-4 shadow-[0_8px_24px_rgba(15,23,42,0.04)] sm:p-5`}
+      >
+        {/* Category Header */}
+        <div className="flex items-center gap-2.5">
+          <div
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${primary.iconBg} ${primary.iconColor}`}
           >
-            <MessageCircle className="h-4 w-4" />
-            <span>Open Order Chat</span>
-          </button>
-        ) : null}
+            <CategoryIcon className="h-4 w-4 stroke-[2.2]" />
+          </div>
+          <span
+            className={`text-xs font-extrabold uppercase tracking-[0.08em] ${primary.labelColor}`}
+          >
+            {primary.headerLabel}
+          </span>
+        </div>
 
-        {/* Accept This Run Card (Available View) */}
-        {isAvailable && order.status === "PENDING_ACCEPTANCE" ? (
-          <div className="rounded-[1.75rem] border border-slate-100 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
+        {/* Deliver To */}
+        <div>
+          <p
+            className={`mb-2 text-[11px] font-extrabold uppercase tracking-[0.08em] ${primary.labelColor}`}
+          >
+            Deliver to
+          </p>
+          <div className="rounded-2xl bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
             <div className="flex items-center gap-3">
               <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${primary.iconBg} ${primary.iconColor}`}
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${primary.iconBg} ${primary.iconColor}`}
               >
-                <Truck className="h-4 w-4" />
+                <MapPin className="h-5 w-5" />
               </div>
-              <h2 className="font-display text-xl font-extrabold text-slate-900">
-                Accept this run
-              </h2>
+              <p className="text-[16px] font-bold leading-snug text-slate-900">
+                {order.deliveryLocation}
+              </p>
             </div>
+          </div>
+        </div>
 
-            <div className="mt-4 flex items-center justify-between rounded-2xl border border-emerald-100 bg-emerald-50/90 px-4 py-3.5">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-                  <Lock className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-emerald-900">
-                    Your delivery charge
-                  </p>
-                  <p className="text-[11px] font-medium text-emerald-700">
-                    Fixed for every run
-                  </p>
-                </div>
-              </div>
-              <span className="text-xl font-extrabold text-emerald-900">
+        {/* Consumer & Runner Cards */}
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+            <div
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-extrabold ${primary.iconBg} ${primary.iconColor}`}
+            >
+              {consumerInitial}
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-400">Consumer</p>
+              <p className="truncate text-sm font-bold text-slate-900">
+                {order.consumerName}
+              </p>
+            </div>
+          </div>
+
+          <div
+            className={`flex items-center gap-3 rounded-2xl p-3 ${
+              order.supplierName
+                ? "bg-white shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
+                : `border border-dashed ${primary.cardBorder} bg-white/60`
+            }`}
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+              <Truck className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-400">Runner</p>
+              <p
+                className={`truncate text-sm font-bold ${
+                  order.supplierName ? "text-slate-900" : primary.labelColor
+                }`}
+              >
+                {order.supplierName ?? "Unassigned"}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Requested Items */}
+        <div>
+          <p
+            className={`mb-2 text-[11px] font-extrabold uppercase tracking-[0.08em] ${primary.labelColor}`}
+          >
+            Requested items
+          </p>
+          <div className="rounded-2xl bg-white px-4 py-1 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+            <ul className="divide-y divide-slate-100">
+              {order.items?.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 py-3"
+                >
+                  <span className="text-sm font-bold text-slate-900">
+                    {item.productName}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${primary.qtyBg} ${primary.qtyText}`}
+                    >
+                      × {item.quantity}
+                    </span>
+                    <span className="text-sm font-extrabold text-slate-900">
+                      {formatInr(item.expectedPrice)}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        {/* Price Breakdown */}
+        <div>
+          <p
+            className={`mb-2 text-[11px] font-extrabold uppercase tracking-[0.08em] ${primary.labelColor}`}
+          >
+            Price breakdown
+          </p>
+          <div className="rounded-2xl bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)]">
+            <div className="flex items-center justify-between pb-3">
+              <span className="text-sm font-bold text-slate-900">
+                Expected total
+              </span>
+              <span className={`text-lg font-extrabold ${primary.labelColor}`}>
+                {formatInr(order.expectedTotalAmount)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+              <span className="text-sm font-medium text-slate-600">
+                Delivery charge
+              </span>
+              <span className="text-sm font-extrabold text-emerald-700">
                 {formatInr(fixedFee)}
               </span>
             </div>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                void runAction(
-                  () => acceptOrder(order.id, { deliveryFee: fixedFee }),
-                  "Request accepted. It now appears under My runs.",
-                ).then((ok) => {
-                  if (ok) navigate(`/app/orders/${order.id}?view=supplier`);
-                });
-              }}
-              className={`mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold text-white shadow-sm transition-all active:scale-[0.98] disabled:opacity-60 ${primary.buttonBg} ${primary.buttonHover}`}
-            >
-              <span>{busy ? "Accepting..." : "Accept request"}</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
           </div>
-        ) : null}
+        </div>
+      </div>
 
-        {/* Supplier: Mark Purchased */}
-        {isSupplier && order.status === "ACCEPTED" ? (
+      {/* Consumer OTP Panel */}
+      {isConsumer ? <OtpPanel otp={order.deliveryOtp} /> : null}
+
+      {/* Open Chat Inbox Button */}
+      {chatEnabled ? (
+        <button
+          type="button"
+          onClick={() => navigate(`/app/chats?orderId=${order.id}`)}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#5a32fa] px-4 py-3.5 text-sm font-bold text-white shadow-md shadow-indigo-200 transition-all hover:bg-[#4822e0] active:scale-[0.98]"
+        >
+          <MessageCircle className="h-4 w-4" />
+          <span>Open Order Chat</span>
+        </button>
+      ) : null}
+
+      {/* Accept This Run Card (Available View) */}
+      {isAvailable && order.status === "PENDING_ACCEPTANCE" ? (
+        <div className="rounded-[1.75rem] border border-slate-100 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
+          <div className="flex items-center gap-3">
+            <div
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${primary.iconBg} ${primary.iconColor}`}
+            >
+              <Truck className="h-4 w-4" />
+            </div>
+            <h2 className="font-display text-xl font-extrabold text-slate-900">
+              Accept this run
+            </h2>
+          </div>
+
+          <div className="mt-4 flex items-center justify-between rounded-2xl border border-emerald-100 bg-emerald-50/90 px-4 py-3.5">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                <Lock className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-emerald-900">
+                  Your delivery charge
+                </p>
+                <p className="text-[11px] font-medium text-emerald-700">
+                  Fixed for every run
+                </p>
+              </div>
+            </div>
+            <span className="text-xl font-extrabold text-emerald-900">
+              {formatInr(fixedFee)}
+            </span>
+          </div>
+
           <button
             type="button"
             disabled={busy}
-            onClick={() =>
+            onClick={() => {
               void runAction(
-                () => markPurchased(order.id),
-                "Marked as purchased.",
-              )
-            }
-            className="w-full rounded-2xl bg-slate-900 px-4 py-3.5 text-sm font-bold text-white transition-all active:scale-[0.98] disabled:opacity-60"
-          >
-            Mark items purchased
-          </button>
-        ) : null}
-
-        {/* Supplier: Complete Handover */}
-        {isSupplier && order.status === "PURCHASED" ? (
-          <form
-            className="rounded-3xl bg-white p-5 shadow-card"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void runAction(
-                () => completeDelivery(order.id, { otp }),
-                "Delivery completed and escrow settled.",
-              );
+                () => acceptOrder(order.id, { deliveryFee: fixedFee }),
+                "Request accepted. It now appears under My runs.",
+              ).then((ok) => {
+                if (ok) navigate(`/app/orders/${order.id}?view=supplier`);
+              });
             }}
+            className={`mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold text-white shadow-sm transition-all active:scale-[0.98] disabled:opacity-60 ${primary.buttonBg} ${primary.buttonHover}`}
           >
-            <h2 className="font-display text-2xl">Complete handover</h2>
-            <p className="mt-2 text-sm text-slate-500">
-              Ask the consumer for the four-digit OTP. Do not read it from this
-              screen.
-            </p>
-            <div className="mt-4">
-              <Field label="Consumer OTP">
-                <input
-                  value={otp}
-                  onChange={(event) => setOtp(event.target.value)}
-                  required
-                  maxLength={4}
-                  className={inputClass}
-                />
-              </Field>
-            </div>
-            <button
-              type="submit"
-              disabled={busy}
-              className={`mt-4 w-full rounded-2xl py-3 text-sm font-bold text-white disabled:opacity-60 ${primary.buttonBg} ${primary.buttonHover}`}
-            >
-              Verify OTP and complete
-            </button>
-          </form>
-        ) : null}
+            <span>{busy ? "Accepting..." : "Accept request"}</span>
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
 
-        {/* Consumer: Cancel Request (blocked once PURCHASED) */}
-        {isConsumer &&
-        (order.status === "PENDING_ACCEPTANCE" ||
-          order.status === "ACCEPTED") ? (
+      {/* Supplier: Mark Purchased */}
+      {isSupplier && order.status === "ACCEPTED" ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            void runAction(
+              () => markPurchased(order.id),
+              "Marked as purchased.",
+            )
+          }
+          className="w-full rounded-2xl bg-slate-900 px-4 py-3.5 text-sm font-bold text-white transition-all active:scale-[0.98] disabled:opacity-60"
+        >
+          Mark items purchased
+        </button>
+      ) : null}
+
+      {/* Supplier: Complete Handover */}
+      {isSupplier && order.status === "PURCHASED" ? (
+        <form
+          className="rounded-3xl bg-white p-5 shadow-card"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void runAction(
+              () => completeDelivery(order.id, { otp }),
+              "Delivery completed and escrow settled.",
+            );
+          }}
+        >
+          <h2 className="font-display text-2xl">Complete handover</h2>
+          <p className="mt-2 text-sm text-slate-500">
+            Ask the consumer for the four-digit OTP. Do not read it from this
+            screen.
+          </p>
+          <div className="mt-4">
+            <Field label="Consumer OTP">
+              <input
+                value={otp}
+                onChange={(event) => setOtp(event.target.value)}
+                required
+                maxLength={4}
+                className={inputClass}
+              />
+            </Field>
+          </div>
           <button
-            type="button"
-            onClick={() => setCancelOpen(true)}
-            className="rounded-full border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50"
+            type="submit"
+            disabled={busy}
+            className={`mt-4 w-full rounded-2xl py-3 text-sm font-bold text-white disabled:opacity-60 ${primary.buttonBg} ${primary.buttonHover}`}
           >
-            Cancel request
+            Verify OTP and complete
           </button>
-        ) : null}
+        </form>
+      ) : null}
 
-        {/* Consumer: 1-5 Star Rating */}
-        {isConsumer && order.status === "DELIVERED" ? (
-          <form
-            className="rounded-[1.75rem] border border-slate-100 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)]"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void runAction(
-                () => rateSupplier(order.id, { rating }),
-                "Thank you! Your rating has been submitted.",
-              );
-            }}
+      {/* Consumer: Cancel Request (blocked once PURCHASED) */}
+      {isConsumer &&
+      (order.status === "PENDING_ACCEPTANCE" ||
+        order.status === "ACCEPTED") ? (
+        <button
+          type="button"
+          onClick={() => setCancelOpen(true)}
+          className="rounded-full border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50"
+        >
+          Cancel request
+        </button>
+      ) : null}
+
+      {/* Consumer: 1-5 Star Rating (hidden once rated) */}
+      {isConsumer && order.status === "DELIVERED" && order.rating == null ? (
+        <form
+          className="rounded-[1.75rem] border border-slate-100 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)]"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void runAction(
+              () => rateSupplier(order.id, { rating }),
+              "Thank you! Your rating has been submitted.",
+            );
+          }}
+        >
+          <h2 className="font-display text-2xl font-extrabold text-slate-900">
+            Rate this run
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            How was your delivery with {order.supplierName ?? "your runner"}?
+          </p>
+
+          <div className="mt-4 flex items-center gap-1.5">
+            {[1, 2, 3, 4, 5].map((star) => (
+              <button
+                key={star}
+                type="button"
+                onClick={() => setRating(star)}
+                className="rounded-xl p-1 transition-transform active:scale-90"
+                aria-label={`Rate ${star} stars`}
+              >
+                <Star
+                  className={`h-8 w-8 transition-colors ${
+                    star <= rating
+                      ? "fill-amber-400 text-amber-400"
+                      : "text-slate-200 hover:text-amber-200"
+                  }`}
+                />
+              </button>
+            ))}
+            <span className="ml-2 rounded-full bg-indigo-50 px-3 py-1 text-xs font-extrabold text-[#5a32fa]">
+              {rating} / 5
+            </span>
+          </div>
+
+          <button
+            type="submit"
+            disabled={busy}
+            className="mt-5 w-full rounded-2xl bg-[#5a32fa] px-4 py-3 text-sm font-bold text-white shadow-md shadow-indigo-200 transition-all hover:bg-[#4822e0] active:scale-[0.98] disabled:opacity-60"
           >
-            <h2 className="font-display text-2xl font-extrabold text-slate-900">
-              Rate this run
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              How was your delivery with {order.supplierName ?? "your runner"}?
-            </p>
-
-            <div className="mt-4 flex items-center gap-1.5">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  key={star}
-                  type="button"
-                  onClick={() => setRating(star)}
-                  className="rounded-xl p-1 transition-transform active:scale-90"
-                  aria-label={`Rate ${star} stars`}
-                >
-                  <Star
-                    className={`h-8 w-8 transition-colors ${
-                      star <= rating
-                        ? "fill-amber-400 text-amber-400"
-                        : "text-slate-200 hover:text-amber-200"
-                    }`}
-                  />
-                </button>
-              ))}
-              <span className="ml-2 rounded-full bg-indigo-50 px-3 py-1 text-xs font-extrabold text-[#5a32fa]">
-                {rating} / 5
-              </span>
-            </div>
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="mt-5 w-full rounded-2xl bg-[#5a32fa] px-4 py-3 text-sm font-bold text-white shadow-md shadow-indigo-200 transition-all hover:bg-[#4822e0] active:scale-[0.98] disabled:opacity-60"
-            >
-              {busy ? "Submitting..." : "Submit rating"}
-            </button>
-          </form>
-        ) : null}
-      </section>
-
-      <ChatPanel
-        orderId={order.id}
-        enabled={chatEnabled}
-        currentName={session?.name}
-        hideOtpHint={isSupplier}
-      />
+            {busy ? "Submitting..." : "Submit rating"}
+          </button>
+        </form>
+      ) : null}
 
       <ConfirmDialog
         open={cancelOpen}
