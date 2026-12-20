@@ -35,7 +35,7 @@ public class AuthOtpController {
         String email = req.email().trim().toLowerCase();
         String purpose = req.purpose() == null ? "REGISTER" : req.purpose().trim().toUpperCase();
 
-        if ("REGISTER".equals(purpose) && userRepository.existsByEmail(email)) {
+        if ("REGISTER".equals(purpose) && userRepository.findByEmail(email).isPresent()) {
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .body(Map.of("message", "An account with this email already exists. Please log in."));
         }
