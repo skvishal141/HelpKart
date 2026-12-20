@@ -50,6 +50,7 @@ export interface OrderResponse {
   appCommission: number;
   supplierDeliveryFee: number | null;
   deliveryOtp: string | null;
+  rating?: number | null;
   items: OrderItemResponse[];
   createdAt: string;
 }
