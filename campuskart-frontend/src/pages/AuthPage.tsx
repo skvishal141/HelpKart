@@ -14,9 +14,7 @@ const API_BASE =
 export function AuthPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { setSession } = useAuth() as {
-    setSession?: (session: unknown) => void;
-  };
+  const { setSession } = useAuth();
 
   const [tab, setTab] = useState<AuthTab>(() =>
     location.pathname.includes("register") ? "register" : "login",
@@ -57,14 +55,16 @@ export function AuthPage() {
     navigate(nextTab === "register" ? "/register" : "/login", { replace: true });
   }
 
-  function completeAuth(data: unknown) {
-    localStorage.setItem("campuskart.auth", JSON.stringify(data));
-    if (setSession) {
-      setSession(data);
-      navigate("/app/dashboard", { replace: true });
-    } else {
-      window.location.assign("/app/dashboard");
+  function completeAuth(data: { token?: string; email?: string; name?: string }) {
+    if (!data.token) {
+      throw new Error("Login succeeded, but no auth token was returned.");
     }
+    setSession({
+      token: data.token,
+      email: data.email || email.trim().toLowerCase() || googlePendingEmail || "",
+      name: data.name || name.trim() || googlePendingName || undefined,
+    });
+    navigate("/app/dashboard", { replace: true });
   }
 
   function resetOtpState() {
