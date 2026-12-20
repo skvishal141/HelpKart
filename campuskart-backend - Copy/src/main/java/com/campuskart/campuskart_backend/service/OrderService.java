@@ -97,11 +97,11 @@ public class OrderService {
 
     @Transactional
     public OrderResponse acceptOrder(UUID orderId, BigDecimal deliveryFee, String supplierEmail) {
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new RuntimeException("Order not found"));
 
-        if (order.getStatus() != OrderStatus.PENDING_ACCEPTANCE) {
-            throw new IllegalStateException("Order is no longer available for acceptance");
+        if (order.getStatus() != OrderStatus.PENDING_ACCEPTANCE || order.getSupplier() != null) {
+            throw new IllegalStateException("This request was already accepted by another runner");
         }
 
         User supplier = userRepository.findByEmail(supplierEmail)
