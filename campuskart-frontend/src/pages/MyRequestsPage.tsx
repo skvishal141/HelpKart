@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  Bell,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -20,6 +19,7 @@ import { Link } from "react-router-dom";
 import { cancelOrder, getMyRequests } from "../api/ordersApi";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { Spinner } from "../components/common/Spinner";
+import { ChatHeaderButton } from "../components/layout/ChatHeaderButton";
 import { SlideMenu } from "../components/layout/SlideMenu";
 import type { OrderResponse, OrderStatus } from "../types/order";
 import { getErrorMessage } from "../utils/errors";
@@ -230,17 +230,7 @@ export function MyRequestsPage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void load()}
-          title="Refresh my requests"
-          className="relative flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-100 bg-white text-slate-700 shadow-sm transition-colors hover:bg-slate-50"
-        >
-          <Bell className="h-5 w-5" />
-          {stats.active > 0 && (
-            <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-[#5a32fa]" />
-          )}
-        </button>
+        <ChatHeaderButton />
       </header>
 
       <main className="mx-auto max-w-2xl px-4 pt-1">
