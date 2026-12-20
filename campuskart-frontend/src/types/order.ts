@@ -29,7 +29,7 @@ export interface CancelOrderRequest {
 }
 
 export interface RateSupplierRequest {
-  badService: boolean;
+  rating: number;
 }
 
 export interface OrderItemResponse {
