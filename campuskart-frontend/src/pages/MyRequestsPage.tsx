@@ -268,7 +268,7 @@ export function MyRequestsPage() {
       </header>
 
       <main className="mx-auto max-w-2xl px-4 pt-1">
-        {/* Title, Flip Toggle & New Action */}
+        {/* Title, Flip Toggle & Mode Action */}
         <div className="flex items-start justify-between gap-3">
           <div>
             <h1 className="text-[28px] font-extrabold leading-tight tracking-tight text-slate-900">
@@ -296,10 +296,10 @@ export function MyRequestsPage() {
               )}
             </button>
             <Link
-              to="/app/create"
+              to={isRunsMode ? "/app/available" : "/app/create"}
               className="inline-flex items-center gap-1.5 rounded-full bg-[#5a32fa] px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-indigo-200 transition-colors hover:bg-[#4822e0]"
             >
-              <Plus className="h-3.5 w-3.5 stroke-[2.5]" /> New
+              <Plus className="h-3.5 w-3.5 stroke-[2.5]" /> {isRunsMode ? "Accept" : "New"}
             </Link>
           </div>
         </div>
