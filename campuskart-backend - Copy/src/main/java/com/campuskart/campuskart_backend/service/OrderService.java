@@ -172,6 +172,10 @@ public class OrderService {
             throw new SecurityException("Only the consumer can cancel this order");
         }
 
+        if (order.getStatus() == OrderStatus.PURCHASED || order.getStatus() == OrderStatus.DELIVERED) {
+            throw new IllegalStateException("Cannot cancel an order after items have been purchased");
+        }
+
         order.setStatus(OrderStatus.CANCELLED);
         order.setCancellationReason(reason);
 
