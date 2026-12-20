@@ -3,6 +3,10 @@ import { useAuth } from "../hooks/useAuth";
 import { Bell, ArrowRight, Package, ShoppingCart, Star, Menu, Coins } from "lucide-react";
 import { Link } from "react-router-dom";
 import { SlideMenu } from "../components/layout/SlideMenu";
+import { getChatHistory } from "../api/chatApi";
+import { getMyDeliveries, getMyRequests } from "../api/ordersApi";
+import { countUnreadMessages } from "../utils/chatUnread";
+import { canOpenChat } from "../utils/status";
 
 interface DashboardStats {
     totalEarnings: number;
@@ -16,6 +20,7 @@ export function DashboardPage() {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [stats, setStats] = useState<DashboardStats | null>(null);
     const [loadingStats, setLoadingStats] = useState(true);
+    const [totalUnread, setTotalUnread] = useState(0);
 
     const userInitial = session?.name ? session.name.charAt(0).toUpperCase() : "U";
     const userName = session?.name || "User";
@@ -57,6 +62,33 @@ export function DashboardPage() {
         fetchStats();
     }, [session]);
 
+    useEffect(() => {
+        const fetchUnread = async () => {
+            try {
+                const [reqs, dels] = await Promise.all([getMyRequests(), getMyDeliveries()]);
+                const activeOrderIds = [
+                    ...reqs.filter((o) => canOpenChat(o.status) && o.supplierName).map((o) => o.id),
+                    ...dels.filter((o) => canOpenChat(o.status)).map((o) => o.id),
+                ];
+                const counts = await Promise.all(
+                    activeOrderIds.map(async (id) => {
+                        try {
+                            const history = await getChatHistory(id);
+                            return countUnreadMessages(id, history, session?.name);
+                        } catch {
+                            return 0;
+                        }
+                    }),
+                );
+                setTotalUnread(counts.reduce((sum, n) => sum + n, 0));
+            } catch {
+                // Ignore unread fetch errors
+            }
+        };
+
+        void fetchUnread();
+    }, [session?.name]);
+
     return (
         <div className="min-h-screen bg-gradient-to-b from-indigo-50 via-white to-slate-50 pb-28 font-sans">
 
@@ -85,7 +117,11 @@ export function DashboardPage() {
                     aria-label="Open messages"
                 >
                     <Bell className="w-6 h-6" />
-                    <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white"></span>
+                    {totalUnread > 0 ? (
+                        <span className="absolute top-0.5 right-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-extrabold text-white border-2 border-white">
+                            {totalUnread > 99 ? "99+" : totalUnread}
+                        </span>
+                    ) : null}
                 </Link>
             </header>
 
