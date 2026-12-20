@@ -1,10 +1,11 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell";
 import { AvailableRequestsPage } from "./pages/AvailableRequestsPage";
+import { ChatsPage } from "./pages/ChatsPage";
 import { CreateRequestPage } from "./pages/CreateRequestPage";
 import { AuthPage } from "./pages/AuthPage";
 import { DashboardPage } from "./pages/DashboardPage";
-import { HistoryPage } from "./pages/HistoryPage"; // <-- Import History Page
+import { HistoryPage } from "./pages/HistoryPage";
 import { MyDeliveriesPage } from "./pages/MyDeliveriesPage";
 import { MyRequestsPage } from "./pages/MyRequestsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -34,7 +35,8 @@ export default function App() {
                     <Route path="available" element={<AvailableRequestsPage />} />
                     <Route path="requests" element={<MyRequestsPage />} />
                     <Route path="deliveries" element={<MyDeliveriesPage />} />
-                    <Route path="history" element={<HistoryPage />} /> {/* <-- Added History Route */}
+                    <Route path="history" element={<HistoryPage />} />
+                    <Route path="chats" element={<ChatsPage />} />
                     <Route path="orders/:orderId" element={<OrderDetailPage />} />
                     <Route path="wallet" element={<WalletPage />} />
                     <Route path="settings" element={<SettingsPage />} />
