@@ -35,6 +35,12 @@ public class ChatService {
         User sender = userRepository.findByEmail(senderEmail)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
+        boolean isConsumer = order.getConsumer().getId().equals(sender.getId());
+        boolean isSupplier = order.getSupplier() != null && order.getSupplier().getId().equals(sender.getId());
+        if (!isConsumer && !isSupplier) {
+            throw new SecurityException("Unauthorized to send messages in this chat");
+        }
+
         ChatMessage message = ChatMessage.builder()
                 .order(order)
                 .sender(sender)
@@ -43,7 +49,6 @@ public class ChatService {
 
         return chatMessageRepository.save(message);
     }
-
     public List<ChatMessageDto> getChatHistory(UUID orderId, String email) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new RuntimeException("Order not found"));
