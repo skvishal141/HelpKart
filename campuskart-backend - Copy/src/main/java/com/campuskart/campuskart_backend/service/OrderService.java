@@ -2,6 +2,7 @@ package com.campuskart.campuskart_backend.service;
 
 import com.campuskart.campuskart_backend.dto.request.CreateOrderRequest;
 import com.campuskart.campuskart_backend.dto.request.OrderItemRequest;
+import com.campuskart.campuskart_backend.dto.response.DashboardStatsResponse;
 import com.campuskart.campuskart_backend.dto.response.OrderItemResponse;
 import com.campuskart.campuskart_backend.dto.response.OrderResponse;
 import com.campuskart.campuskart_backend.entity.Order;
@@ -111,7 +112,6 @@ public class OrderService {
         }
 
         order.setSupplier(supplier);
-        // Always enforce server-side fixed fee based on pickup location
         order.setSupplierDeliveryFee(calculateFixedDeliveryFee(order.getDeliveryLocation()));
         order.setStatus(OrderStatus.ACCEPTED);
 
@@ -184,7 +184,11 @@ public class OrderService {
     }
 
     @Transactional
-    public void rateSupplier(UUID orderId, boolean badService, String consumerEmail) {
+    public void rateSupplier(UUID orderId, Integer rating, String consumerEmail) {
+        if (rating == null || rating < 1 || rating > 5) {
+            throw new IllegalArgumentException("Rating must be between 1 and 5");
+        }
+
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new RuntimeException("Order not found"));
 
@@ -196,11 +200,31 @@ public class OrderService {
             throw new IllegalStateException("You can only rate a completed delivery");
         }
 
-        if (badService && order.getSupplier() != null) {
+        order.setRating(rating);
+        orderRepository.save(order);
+
+        if (order.getSupplier() != null) {
             User supplier = order.getSupplier();
-            supplier.setSupplierRating(supplier.getSupplierRating() * 0.90);
-            userRepository.save(supplier);
+            Double avgRating = orderRepository.findAverageRatingBySupplierId(supplier.getId());
+            if (avgRating != null) {
+                supplier.setSupplierRating(Math.round(avgRating * 10.0) / 10.0);
+                userRepository.save(supplier);
+            }
         }
+    }
+
+    public DashboardStatsResponse getDashboardStats(String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        long deliveries = orderRepository.countBySupplierIdAndStatus(user.getId(), OrderStatus.DELIVERED);
+        BigDecimal earnings = orderRepository.findTotalEarningsBySupplierId(user.getId(), OrderStatus.DELIVERED);
+        Double rawRating = orderRepository.findAverageRatingBySupplierId(user.getId());
+
+        BigDecimal safeEarnings = earnings != null ? earnings : BigDecimal.ZERO;
+        double roundedRating = rawRating != null ? Math.round(rawRating * 10.0) / 10.0 : 0.0;
+
+        return new DashboardStatsResponse(safeEarnings, deliveries, roundedRating);
     }
 
     public List<OrderResponse> getAvailableOrders() {
