@@ -51,7 +51,7 @@ public class Order {
     private BigDecimal appCommission;
 
     private String deliveryOtp;
-
+    private Integer rating;
     public void addItem(OrderItem item) {
         if (items == null) {
             items = new ArrayList<>();
