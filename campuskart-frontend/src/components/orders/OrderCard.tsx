@@ -1,4 +1,4 @@
-import { MapPin, User } from "lucide-react";
+import { Coins, MapPin, User } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { OrderResponse, OrderViewerRole } from "../../types/order";
 import { formatInr } from "../../utils/money";
@@ -120,6 +120,19 @@ export function OrderCard({ order, viewer }: OrderCardProps) {
           )}
         </p>
       </div>
+
+      {/* Delivery Earning Banner for Available Requests */}
+      {viewer === "available" && order.supplierDeliveryFee != null && (
+        <div className="mt-3 flex items-center justify-between rounded-xl border border-emerald-200/80 bg-emerald-50 px-3 py-2">
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-emerald-800">
+            <Coins className="h-3.5 w-3.5 text-emerald-600" />
+            Your Delivery Earning
+          </span>
+          <span className="text-[13px] font-extrabold text-emerald-700">
+            +{formatInr(order.supplierDeliveryFee)}
+          </span>
+        </div>
+      )}
 
       {/* Footer: Estimated Amount + Action CTA */}
       <div className="mt-auto flex items-end justify-between gap-3 pt-4 px-0.5">
