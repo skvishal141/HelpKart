@@ -8,7 +8,6 @@ import {
   Info,
   Menu,
   Package,
-  Plus,
   ShoppingCart,
   Star,
   Sun,
@@ -17,13 +16,12 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getMyDeliveries } from "../api/ordersApi";
-import { getWallet, getWalletTransactions, topUpWallet } from "../api/walletApi";
+import { getWalletTransactions } from "../api/walletApi";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { Spinner } from "../components/common/Spinner";
-import { SuccessBanner } from "../components/common/SuccessBanner";
 import { SlideMenu } from "../components/layout/SlideMenu";
 import type { OrderResponse } from "../types/order";
-import type { WalletResponse, WalletTransaction } from "../types/wallet";
+import type { WalletTransaction } from "../types/wallet";
 import { getErrorMessage } from "../utils/errors";
 import { formatInr, roundMoney, toNumber } from "../utils/money";
 import { CATEGORY_THEMES, classifyOrder, type OrderCategoryKey } from "../utils/orderCategory";
@@ -82,30 +80,23 @@ function categoryToDeliveryTitle(category: OrderCategoryKey): string {
 }
 
 export function WalletPage() {
-  const [wallet, setWallet] = useState<WalletResponse | null>(null);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [deliveries, setDeliveries] = useState<OrderResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const [period, setPeriod] = useState<PeriodFilter>("ALL");
   const [showAllEarnings, setShowAllEarnings] = useState(false);
-  const [showTopUp, setShowTopUp] = useState(false);
-  const [topUpAmount, setTopUpAmount] = useState("100");
-  const [busyTopUp, setBusyTopUp] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   async function load() {
     try {
       setLoading(true);
       setError(null);
-      const [walletData, txData, deliveryData] = await Promise.all([
-        getWallet(),
+      const [txData, deliveryData] = await Promise.all([
         getWalletTransactions().catch(() => [] as WalletTransaction[]),
         getMyDeliveries().catch(() => [] as OrderResponse[]),
       ]);
-      setWallet(walletData);
       setTransactions(txData);
       setDeliveries(deliveryData);
     } catch (err) {
@@ -233,29 +224,6 @@ export function WalletPage() {
     return groups;
   }, [visibleEntries]);
 
-  async function handleTopUp(e: React.FormEvent) {
-    e.preventDefault();
-    const numericAmount = Number(topUpAmount);
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setError("Enter a valid top-up amount greater than ₹0.");
-      return;
-    }
-    try {
-      setBusyTopUp(true);
-      setError(null);
-      const updated = await topUpWallet({ amount: numericAmount });
-      setWallet(updated);
-      setNotice(`Added ${formatInr(numericAmount)} to your HelpKart wallet.`);
-      setShowTopUp(false);
-      const refreshedTx = await getWalletTransactions().catch(() => transactions);
-      setTransactions(refreshedTx);
-    } catch (err) {
-      setError(getErrorMessage(err, "Top-up failed."));
-    } finally {
-      setBusyTopUp(false);
-    }
-  }
-
   const todayWeekdayIdx = (() => {
     const d = new Date().getDay();
     return d === 0 ? 6 : d - 1;
@@ -298,91 +266,28 @@ export function WalletPage() {
 
       <main className="mx-auto max-w-xl px-4 pt-1 space-y-5">
         {/* Page Heading */}
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
-                <Wallet className="h-5 w-5" />
-              </div>
-              <h1 className="text-[28px] font-extrabold leading-tight tracking-tight text-slate-900">
-                My Wallet
-              </h1>
+        <div>
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+              <Wallet className="h-5 w-5" />
             </div>
-            <p className="mt-1 text-[13.5px] font-medium text-slate-500">
-              Track what you’ve earned through deliveries.
-            </p>
+            <h1 className="text-[28px] font-extrabold leading-tight tracking-tight text-slate-900">
+              My Wallet
+            </h1>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setShowTopUp((v) => !v)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#5a32fa] px-3.5 py-2 text-xs font-extrabold text-white shadow-sm shadow-indigo-200 hover:bg-[#4822e0] transition-colors"
-          >
-            <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-            Top Up
-          </button>
+          <p className="mt-1 text-[13.5px] font-medium text-slate-500">
+            Track what you’ve earned through deliveries.
+          </p>
         </div>
 
         {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
-        {notice ? <SuccessBanner message={notice} /> : null}
-
-        {/* Compact Wallet Balance + Collapsible Top-Up Drawer */}
-        {wallet && (
-          <section className="rounded-[1.4rem] border border-indigo-100 bg-white p-4 shadow-[0_6px_22px_rgba(15,23,42,0.03)]">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <p className="text-[11px] font-semibold text-slate-400">
-                  Available Balance
-                </p>
-                <p className="mt-0.5 text-xl font-black text-slate-900">
-                  {formatInr(wallet.balance)}
-                </p>
-              </div>
-              <div className="border-l border-slate-100 pl-3">
-                <p className="text-[11px] font-semibold text-slate-400">
-                  Locked in Escrow
-                </p>
-                <p className="mt-0.5 text-xl font-black text-[#5a32fa]">
-                  {formatInr(wallet.lockedEscrow)}
-                </p>
-              </div>
-            </div>
-
-            {showTopUp && (
-              <form
-                onSubmit={handleTopUp}
-                className="mt-3.5 flex items-center gap-2 border-t border-slate-100 pt-3.5"
-              >
-                <div className="flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-                  <span className="text-sm font-extrabold text-slate-500">₹</span>
-                  <input
-                    type="number"
-                    min={1}
-                    step="0.01"
-                    value={topUpAmount}
-                    onChange={(e) => setTopUpAmount(e.target.value)}
-                    placeholder="100"
-                    className="w-full bg-transparent text-sm font-bold text-slate-900 focus:outline-none"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={busyTopUp}
-                  className="rounded-xl bg-[#5a32fa] px-4 py-2.5 text-xs font-extrabold text-white hover:bg-[#4822e0] disabled:opacity-60"
-                >
-                  {busyTopUp ? "Adding…" : "Add Money"}
-                </button>
-              </form>
-            )}
-          </section>
-        )}
 
         {loading ? (
           <div className="py-10">
             <Spinner label="Loading wallet" />
           </div>
         ) : earningEntries.length === 0 ? (
-          /* Infographic Empty State (image_932e42.png) */
+          /* Infographic Empty State */
           <div className="mt-6 flex flex-col items-center px-4 py-6 text-center">
             <div className="relative flex h-44 w-44 items-center justify-center rounded-full bg-emerald-50">
               <span className="absolute left-3 top-6 h-7 w-7 -rotate-12 rounded-xl bg-orange-200/80" />
@@ -613,7 +518,7 @@ export function WalletPage() {
               </div>
             </section>
 
-            {/* Delivery Performance (Distance section removed) */}
+            {/* Delivery Performance */}
             <section className="rounded-[1.6rem] border border-slate-100 bg-white p-4 shadow-[0_8px_26px_rgba(15,23,42,0.04)]">
               <h2 className="text-base font-extrabold text-slate-900">
                 Delivery performance
