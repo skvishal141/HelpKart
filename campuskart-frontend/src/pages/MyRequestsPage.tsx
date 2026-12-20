@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Check,
   CheckCircle2,
@@ -9,6 +9,7 @@ import {
   Info,
   Menu,
   Plus,
+  Repeat,
   ShoppingBag,
   ShoppingCart,
   Star,
@@ -16,7 +17,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { cancelOrder, getMyRequests } from "../api/ordersApi";
+import { cancelOrder, getMyDeliveries, getMyRequests } from "../api/ordersApi";
 import { ErrorBanner } from "../components/common/ErrorBanner";
 import { Spinner } from "../components/common/Spinner";
 import { ChatHeaderButton } from "../components/layout/ChatHeaderButton";
@@ -27,6 +28,7 @@ import { formatInr, roundMoney } from "../utils/money";
 import { CATEGORY_THEMES, classifyItemName, classifyOrder } from "../utils/orderCategory";
 import { formatTimestamp } from "../utils/status";
 
+type PageMode = "REQUESTS" | "RUNS";
 type FilterTab = "ALL" | "PENDING" | "ACCEPTED" | "PURCHASED" | "DELIVERED" | "CANCELLED";
 
 const STEPPER_STAGES: Array<{ key: Exclude<OrderStatus, "CANCELLED">; label: string }> = [
@@ -110,7 +112,9 @@ function extractLocationAndInstructions(rawLocation: string): {
 }
 
 export function MyRequestsPage() {
-  const [orders, setOrders] = useState<OrderResponse[]>([]);
+  const [mode, setMode] = useState<PageMode>("REQUESTS");
+  const [requests, setRequests] = useState<OrderResponse[]>([]);
+  const [runs, setRuns] = useState<OrderResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<FilterTab>("ALL");
@@ -121,25 +125,39 @@ export function MyRequestsPage() {
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const data = await getMyRequests();
-      const sorted = [...data].sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-      );
-      setOrders(sorted);
+      const [reqData, runData] = await Promise.all([
+        getMyRequests(),
+        getMyDeliveries().catch(() => [] as OrderResponse[]),
+      ]);
+      const sortDesc = (items: OrderResponse[]) =>
+        [...items].sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        );
+      setRequests(sortDesc(reqData));
+      setRuns(sortDesc(runData));
     } catch (err) {
-      setError(getErrorMessage(err, "Could not load your requests."));
+      setError(getErrorMessage(err, "Could not load your orders."));
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [load]);
+
+  const isRunsMode = mode === "RUNS";
+  const viewerParam = isRunsMode ? "supplier" : "consumer";
+  const orders = isRunsMode ? runs : requests;
+
+  function toggleMode() {
+    setActiveTab("ALL");
+    setMode((prev) => (prev === "REQUESTS" ? "RUNS" : "REQUESTS"));
+  }
 
   const stats = useMemo(() => {
     const total = orders.length;
@@ -234,29 +252,45 @@ export function MyRequestsPage() {
       </header>
 
       <main className="mx-auto max-w-2xl px-4 pt-1">
-        {/* Title & Subtitle */}
+        {/* Title, Flip Toggle & New Action */}
         <div className="flex items-start justify-between gap-3">
           <div>
             <h1 className="text-[28px] font-extrabold leading-tight tracking-tight text-slate-900">
-              My Requests
+              {isRunsMode ? "My Runs" : "My Requests"}
             </h1>
             <p className="mt-0.5 text-[13.5px] font-medium text-slate-500">
-              Keep track of everything you’ve requested.
+              {isRunsMode
+                ? "Deliveries you’ve accepted and completed."
+                : "Keep track of everything you’ve requested."}
             </p>
           </div>
-          {orders.length > 0 && (
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleMode}
+              title={isRunsMode ? "Flip to My Requests" : "Flip to My Runs"}
+              className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-white px-3.5 py-2 text-xs font-extrabold text-[#5a32fa] shadow-sm transition-colors hover:bg-indigo-50"
+            >
+              <Repeat className="h-3.5 w-3.5 stroke-[2.5]" />
+              {isRunsMode ? "Requests" : "My Runs"}
+              {!isRunsMode && runs.length > 0 && (
+                <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-black text-[#5a32fa]">
+                  {runs.length}
+                </span>
+              )}
+            </button>
             <Link
               to="/app/create"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#5a32fa] px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-indigo-200 hover:bg-[#4822e0] transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#5a32fa] px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-indigo-200 transition-colors hover:bg-[#4822e0]"
             >
               <Plus className="h-3.5 w-3.5 stroke-[2.5]" /> New
             </Link>
-          )}
+          </div>
         </div>
 
         {loading ? (
           <div className="mt-10">
-            <Spinner label="Loading your requests" />
+            <Spinner label={isRunsMode ? "Loading your runs" : "Loading your requests"} />
           </div>
         ) : error ? (
           <div className="mt-6">
@@ -272,24 +306,39 @@ export function MyRequestsPage() {
               <span className="absolute bottom-6 right-4 h-6 w-6 rounded-full bg-teal-200/80" />
 
               <div className="flex h-24 w-20 flex-col items-center justify-center rounded-3xl bg-[#5a32fa] text-white shadow-lg shadow-indigo-200">
-                <ShoppingBag className="h-10 w-10 stroke-[2.2]" />
+                {isRunsMode ? (
+                  <Truck className="h-10 w-10 stroke-[2.2]" />
+                ) : (
+                  <ShoppingBag className="h-10 w-10 stroke-[2.2]" />
+                )}
               </div>
               <div className="absolute -bottom-1 h-3 w-32 border-b-2 border-dashed border-indigo-200" />
             </div>
 
             <h2 className="mt-6 text-2xl font-extrabold tracking-tight text-slate-900">
-              No requests yet
+              {isRunsMode ? "No accepted runs yet" : "No requests yet"}
             </h2>
             <p className="mt-2 max-w-xs text-sm font-medium leading-relaxed text-slate-500">
-              Your next request is just a few taps away.
+              {isRunsMode
+                ? "Accept an open request to track your deliveries here."
+                : "Your next request is just a few taps away."}
             </p>
 
             <Link
-              to="/app/create"
-              className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#5a32fa] px-7 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-indigo-200 transition-transform active:scale-95 hover:bg-[#4822e0]"
+              to={isRunsMode ? "/app/available" : "/app/create"}
+              className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#5a32fa] px-7 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-indigo-200 transition-transform hover:bg-[#4822e0] active:scale-95"
             >
-              <Plus className="h-4 w-4 stroke-[2.8]" />
-              Place a Request
+              {isRunsMode ? (
+                <>
+                  <Truck className="h-4 w-4 stroke-[2.5]" />
+                  Browse Open Orders
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4 stroke-[2.8]" />
+                  Place a Request
+                </>
+              )}
             </Link>
           </div>
         ) : (
@@ -367,15 +416,15 @@ export function MyRequestsPage() {
               })}
             </div>
 
-            {/* Request Cards Feed */}
+            {/* Orders / Runs Cards Feed */}
             <div className="mt-4 space-y-4">
               {filteredOrders.length === 0 ? (
                 <div className="rounded-3xl border border-slate-100 bg-white p-8 text-center">
                   <p className="text-sm font-bold text-slate-800">
-                    No requests in this status
+                    {isRunsMode ? "No runs in this status" : "No requests in this status"}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    Switch back to All to view your other requests.
+                    Switch back to All to view your other {isRunsMode ? "runs" : "requests"}.
                   </p>
                 </div>
               ) : (
@@ -403,6 +452,10 @@ export function MyRequestsPage() {
                     order.deliveryLocation,
                   );
 
+                  const counterpartyName = isRunsMode
+                    ? order.consumerName
+                    : order.supplierName;
+
                   return (
                     <article
                       key={order.id}
@@ -412,7 +465,7 @@ export function MyRequestsPage() {
                           : `${primary.cardBorder} ${primary.cardBg}`
                       }`}
                     >
-                      {/* Top Row: Request Title Only (No Category Tag) + Status Pill */}
+                      {/* Top Row: Title + Status Pill */}
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <h2 className="text-[17px] font-extrabold leading-snug text-slate-900">
@@ -443,15 +496,18 @@ export function MyRequestsPage() {
                       {order.status === "ACCEPTED" && (
                         <div className="mt-3.5 flex items-center gap-3 rounded-2xl bg-indigo-100/80 px-3.5 py-2.5">
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#5a32fa] text-xs font-extrabold text-white">
-                            {getInitials(order.supplierName)}
+                            {getInitials(counterpartyName)}
                           </div>
                           <div className="text-xs leading-snug">
                             <p className="font-bold text-slate-900">
-                              Your request has been accepted.
+                              {isRunsMode
+                                ? "You accepted this run."
+                                : "Your request has been accepted."}
                             </p>
                             <p className="font-medium text-slate-600">
-                              {order.supplierName || "A campus runner"} is getting your
-                              items.
+                              {isRunsMode
+                                ? `Deliver to ${order.consumerName} at ${order.deliveryLocation}.`
+                                : `${order.supplierName || "A campus runner"} is getting your items.`}
                             </p>
                           </div>
                         </div>
@@ -460,18 +516,18 @@ export function MyRequestsPage() {
                       {order.status === "PURCHASED" && (
                         <div className="mt-3.5 flex items-center gap-3 rounded-2xl bg-orange-100/90 px-3.5 py-2.5">
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-600 text-xs font-extrabold text-white">
-                            {getInitials(order.supplierName)}
+                            {getInitials(counterpartyName)}
                           </div>
                           <div className="text-xs leading-snug">
-                            <p className="font-bold text-slate-900">
-                              Items purchased!
-                            </p>
+                            <p className="font-bold text-slate-900">Items purchased!</p>
                             <p className="font-medium text-slate-600">
-                              {order.supplierName || "Your delivery partner"} has bought
-                              your items
-                              {order.deliveryOtp
-                                ? ` • Handover OTP: ${order.deliveryOtp}`
-                                : "."}
+                              {isRunsMode
+                                ? `Collect 4-digit OTP from ${order.consumerName} to complete handover.`
+                                : `${order.supplierName || "Your delivery partner"} has bought your items${
+                                    order.deliveryOtp
+                                      ? ` • Handover OTP: ${order.deliveryOtp}`
+                                      : "."
+                                  }`}
                             </p>
                           </div>
                         </div>
@@ -480,14 +536,18 @@ export function MyRequestsPage() {
                       {order.status === "DELIVERED" && (
                         <div className="mt-3.5 flex items-center gap-3 rounded-2xl bg-emerald-100/85 px-3.5 py-2.5">
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-extrabold text-white">
-                            {getInitials(order.supplierName)}
+                            {getInitials(counterpartyName)}
                           </div>
                           <div className="text-xs leading-snug">
                             <p className="font-bold text-emerald-950">
-                              Your order has been delivered.
+                              {isRunsMode
+                                ? "Delivery completed."
+                                : "Your order has been delivered."}
                             </p>
                             <p className="font-medium text-emerald-800">
-                              Delivered by {order.supplierName || "campus runner"}
+                              {isRunsMode
+                                ? `Delivered to ${order.consumerName}`
+                                : `Delivered by ${order.supplierName || "campus runner"}`}
                             </p>
                           </div>
                         </div>
@@ -500,7 +560,7 @@ export function MyRequestsPage() {
                         </div>
                       )}
 
-                      {/* 4-Step Progress Tracker (Placed -> Accepted -> Purchased -> Delivered) */}
+                      {/* 4-Step Progress Tracker */}
                       {!isCancelled && (
                         <div className="mt-4 px-1">
                           <div className="relative flex items-center justify-between">
@@ -596,7 +656,7 @@ export function MyRequestsPage() {
 
                       {/* Expandable White Drawer */}
                       {isExpanded && (
-                        <div className="mt-3.5 rounded-2xl bg-white p-3.5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] space-y-3.5">
+                        <div className="mt-3.5 space-y-3.5 rounded-2xl bg-white p-3.5 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
                           <div>
                             <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">
                               Items ({totalItemCount})
@@ -611,7 +671,7 @@ export function MyRequestsPage() {
                                     key={item.id ?? `${order.id}-${idx}`}
                                     className="flex items-center justify-between gap-2 py-2"
                                   >
-                                    <div className="flex items-center gap-2 min-w-0">
+                                    <div className="flex min-w-0 items-center gap-2">
                                       <span
                                         className="h-2 w-2 shrink-0 rounded-full"
                                         style={{ backgroundColor: itemTheme.dotColor }}
@@ -642,27 +702,29 @@ export function MyRequestsPage() {
                             </div>
                           )}
 
-                          {order.supplierName && (
+                          {counterpartyName && (
                             <div className="border-t border-slate-100 pt-2.5">
                               <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">
-                                Delivery Partner
+                                {isRunsMode ? "Requester" : "Delivery Partner"}
                               </p>
                               <div className="mt-2 flex items-center justify-between">
                                 <div className="flex items-center gap-2.5">
                                   <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-xs font-extrabold text-[#5a32fa]">
-                                    {getInitials(order.supplierName)}
+                                    {getInitials(counterpartyName)}
                                   </div>
                                   <div>
                                     <p className="text-xs font-extrabold text-slate-900">
-                                      {order.supplierName}
+                                      {counterpartyName}
                                     </p>
                                     <p className="text-[11px] font-medium text-slate-500">
-                                      Campus Runner • ★ 4.8
+                                      {isRunsMode
+                                        ? order.deliveryLocation
+                                        : "Campus Runner • ★ 4.8"}
                                     </p>
                                   </div>
                                 </div>
                                 <Link
-                                  to={`/app/orders/${order.id}?view=consumer`}
+                                  to={`/app/orders/${order.id}?view=${viewerParam}`}
                                   className="rounded-full bg-indigo-50 px-3 py-1.5 text-[11px] font-extrabold text-[#5a32fa] hover:bg-indigo-100"
                                 >
                                   Open Chat
@@ -671,7 +733,7 @@ export function MyRequestsPage() {
                             </div>
                           )}
 
-                          <div className="border-t border-slate-100 pt-2.5 space-y-1.5 text-xs">
+                          <div className="space-y-1.5 border-t border-slate-100 pt-2.5 text-xs">
                             <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">
                               Price Breakdown
                             </p>
@@ -694,37 +756,40 @@ export function MyRequestsPage() {
                           </div>
 
                           <Link
-                            to={`/app/orders/${order.id}?view=consumer`}
-                            className="block w-full rounded-xl bg-slate-900 py-2.5 text-center text-xs font-extrabold text-white hover:bg-slate-800 transition-colors"
+                            to={`/app/orders/${order.id}?view=${viewerParam}`}
+                            className="block w-full rounded-xl bg-slate-900 py-2.5 text-center text-xs font-extrabold text-white transition-colors hover:bg-slate-800"
                           >
-                            Open Full Order & OTP Screen
+                            {isRunsMode
+                              ? "Open Run & Handover Screen"
+                              : "Open Full Order & OTP Screen"}
                           </Link>
                         </div>
                       )}
 
-                      {/* Bottom Action / Lock Notice */}
-                      {(order.status === "PENDING_ACCEPTANCE" ||
-                        order.status === "ACCEPTED") && (
-                        <div className="mt-3.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCancelError(null);
-                              setCancelTarget(order);
-                            }}
-                            className="w-full rounded-full border border-rose-200 bg-white py-2.5 text-xs font-extrabold text-rose-600 shadow-sm transition-colors hover:bg-rose-50"
-                          >
-                            Cancel Request
-                          </button>
-                          {order.status === "ACCEPTED" && (
-                            <p className="mt-1.5 text-center text-[11px] font-medium text-slate-500">
-                              You can cancel until your partner buys the items.
-                            </p>
-                          )}
-                        </div>
-                      )}
+                      {/* Bottom Action / Lock Notice (Requests mode only) */}
+                      {!isRunsMode &&
+                        (order.status === "PENDING_ACCEPTANCE" ||
+                          order.status === "ACCEPTED") && (
+                          <div className="mt-3.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCancelError(null);
+                                setCancelTarget(order);
+                              }}
+                              className="w-full rounded-full border border-rose-200 bg-white py-2.5 text-xs font-extrabold text-rose-600 shadow-sm transition-colors hover:bg-rose-50"
+                            >
+                              Cancel Request
+                            </button>
+                            {order.status === "ACCEPTED" && (
+                              <p className="mt-1.5 text-center text-[11px] font-medium text-slate-500">
+                                You can cancel until your partner buys the items.
+                              </p>
+                            )}
+                          </div>
+                        )}
 
-                      {order.status === "PURCHASED" && (
+                      {!isRunsMode && order.status === "PURCHASED" && (
                         <div className="mt-3.5 flex items-start gap-2 rounded-2xl border border-slate-200/80 bg-white/90 px-3.5 py-2.5 text-[11.5px] font-semibold text-slate-600">
                           <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
                           <span>
@@ -734,15 +799,29 @@ export function MyRequestsPage() {
                         </div>
                       )}
 
-                      {order.status === "DELIVERED" && (
+                      {!isRunsMode && order.status === "DELIVERED" && (
                         <Link
                           to={`/app/orders/${order.id}?view=consumer`}
-                          className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-full bg-[#5a32fa] py-3 text-xs font-extrabold text-white shadow-sm hover:bg-[#4822e0] transition-colors"
+                          className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-full bg-[#5a32fa] py-3 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-[#4822e0]"
                         >
                           <Star className="h-3.5 w-3.5" />
                           Rate Delivery Partner
                         </Link>
                       )}
+
+                      {isRunsMode &&
+                        (order.status === "ACCEPTED" ||
+                          order.status === "PURCHASED") && (
+                          <Link
+                            to={`/app/orders/${order.id}?view=supplier`}
+                            className="mt-3.5 flex w-full items-center justify-center gap-1.5 rounded-full bg-[#5a32fa] py-3 text-xs font-extrabold text-white shadow-sm transition-colors hover:bg-[#4822e0]"
+                          >
+                            <Truck className="h-3.5 w-3.5" />
+                            {order.status === "ACCEPTED"
+                              ? "Mark Purchased / Open Run"
+                              : "Complete Handover (OTP)"}
+                          </Link>
+                        )}
                     </article>
                   );
                 })
@@ -782,7 +861,7 @@ export function MyRequestsPage() {
                 type="button"
                 disabled={cancelling}
                 onClick={() => setCancelTarget(null)}
-                className="rounded-full bg-slate-900 py-3 text-xs font-extrabold text-white hover:bg-slate-800 transition-colors disabled:opacity-60"
+                className="rounded-full bg-slate-900 py-3 text-xs font-extrabold text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
               >
                 Keep Request
               </button>
@@ -790,7 +869,7 @@ export function MyRequestsPage() {
                 type="button"
                 disabled={cancelling}
                 onClick={() => void handleConfirmCancel()}
-                className="rounded-full border border-rose-200 bg-rose-50 py-3 text-xs font-extrabold text-rose-700 hover:bg-rose-100 transition-colors disabled:opacity-60"
+                className="rounded-full border border-rose-200 bg-rose-50 py-3 text-xs font-extrabold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-60"
               >
                 {cancelling ? "Cancelling…" : "Yes, Cancel"}
               </button>
