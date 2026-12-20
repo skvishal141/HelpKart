@@ -1,6 +1,7 @@
 import type { ChatMessageDto } from "../types/chat";
 
 const STORAGE_KEY = "helpkart.chat.lastRead";
+export const CHAT_READ_EVENT = "helpkart:chat-read";
 
 function readMap(): Record<string, number> {
   try {
@@ -22,6 +23,9 @@ export function markChatRead(orderId: string): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
   } catch {
     // Ignore storage quota errors
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(CHAT_READ_EVENT, { detail: { orderId } }));
   }
 }
 
