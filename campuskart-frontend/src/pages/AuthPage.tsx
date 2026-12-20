@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, Mail, Lock, User, KeyRound, ArrowRight, ShoppingCart } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { getErrorMessage } from "../utils/errors";
 
@@ -13,11 +13,14 @@ const API_BASE =
 
 export function AuthPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { setSession } = useAuth() as {
     setSession?: (session: unknown) => void;
   };
 
-  const [tab, setTab] = useState<AuthTab>("register");
+  const [tab, setTab] = useState<AuthTab>(() =>
+    location.pathname.includes("register") ? "register" : "login",
+  );
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -41,6 +44,28 @@ export function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTab(location.pathname.includes("register") ? "register" : "login");
+  }, [location.pathname]);
+
+  function switchTab(nextTab: AuthTab) {
+    setTab(nextTab);
+    setError(null);
+    setNotice(null);
+    setGooglePendingEmail(null);
+    navigate(nextTab === "register" ? "/register" : "/login", { replace: true });
+  }
+
+  function completeAuth(data: unknown) {
+    localStorage.setItem("campuskart.auth", JSON.stringify(data));
+    if (setSession) {
+      setSession(data);
+      navigate("/app/dashboard", { replace: true });
+    } else {
+      window.location.assign("/app/dashboard");
+    }
+  }
 
   function resetOtpState() {
     setOtp("");
@@ -153,11 +178,9 @@ export function AuthPage() {
       }
 
       if (data.token) {
-        localStorage.setItem("campuskart.auth", JSON.stringify(data));
-        setSession?.(data);
-        navigate("/app/dashboard", { replace: true });
+        completeAuth(data);
       } else {
-        setTab("login");
+        switchTab("login");
         setNotice("Account created! Please log in.");
       }
     } catch (err) {
@@ -187,9 +210,7 @@ export function AuthPage() {
         throw new Error(data.message || "Invalid email or password.");
       }
 
-      localStorage.setItem("campuskart.auth", JSON.stringify(data));
-      setSession?.(data);
-      navigate("/app/dashboard", { replace: true });
+      completeAuth(data);
     } catch (err) {
       setError(getErrorMessage(err, "Login failed."));
     } finally {
@@ -311,9 +332,7 @@ export function AuthPage() {
         throw new Error(data.message || "Google OTP verification failed.");
       }
 
-      localStorage.setItem("campuskart.auth", JSON.stringify(data));
-      setSession?.(data);
-      navigate("/app/dashboard", { replace: true });
+      completeAuth(data);
     } catch (err) {
       setError(getErrorMessage(err, "Invalid OTP for Google account."));
     } finally {
@@ -344,12 +363,7 @@ export function AuthPage() {
         <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-200/80 p-1">
           <button
             type="button"
-            onClick={() => {
-              setTab("login");
-              setError(null);
-              setNotice(null);
-              setGooglePendingEmail(null);
-            }}
+            onClick={() => switchTab("login")}
             className={`rounded-xl py-2.5 text-sm font-extrabold transition-all ${
               tab === "login"
                 ? "bg-[#5a32fa] text-white shadow-sm"
@@ -360,12 +374,7 @@ export function AuthPage() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              setTab("register");
-              setError(null);
-              setNotice(null);
-              setGooglePendingEmail(null);
-            }}
+            onClick={() => switchTab("register")}
             className={`rounded-xl py-2.5 text-sm font-extrabold transition-all ${
               tab === "register"
                 ? "bg-[#5a32fa] text-white shadow-sm"
