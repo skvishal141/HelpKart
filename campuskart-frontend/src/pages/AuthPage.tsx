@@ -1,216 +1,624 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, User, Phone } from 'lucide-react';
-import { useAuth } from '../hooks/useAuth';
-import { ErrorBanner } from '../components/common/ErrorBanner';
-import { getErrorMessage } from '../utils/errors';
+import { useState } from "react";
+import { CheckCircle2, Mail, Lock, User, KeyRound, ArrowRight, ShoppingCart } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../hooks/useAuth";
+import { getErrorMessage } from "../utils/errors";
+
+type AuthTab = "login" | "register";
+
+const API_BASE =
+  import.meta.env.VITE_API_BASE_URL ||
+  import.meta.env.VITE_API_URL ||
+  "https://helpkart-1.onrender.com";
 
 export function AuthPage() {
-    const navigate = useNavigate();
-    const location = useLocation();
-    const { login, register: registerUser } = useAuth();
+  const navigate = useNavigate();
+  const { setSession } = useAuth() as {
+    setSession?: (session: unknown) => void;
+  };
 
-    const isRegister = location.pathname === '/register';
+  const [tab, setTab] = useState<AuthTab>("register");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
-    const [showPassword, setShowPassword] = useState(false);
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+  // Email OTP state (Register)
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(false);
+  const [otpToken, setOtpToken] = useState<string | null>(null);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
 
-    // Form State
-    const [name, setName] = useState('');
-    const [identifier, setIdentifier] = useState(''); // Used for email in register
-    const [password, setPassword] = useState('');
-    const [phoneNumber, setPhoneNumber] = useState('');
+  // Google + OTP state
+  const [googlePendingEmail, setGooglePendingEmail] = useState<string | null>(null);
+  const [googlePendingName, setGooglePendingName] = useState<string | null>(null);
+  const [googleOtp, setGoogleOtp] = useState("");
+  const [googleOtpSent, setGoogleOtpSent] = useState(false);
+  const [verifyingGoogleOtp, setVerifyingGoogleOtp] = useState(false);
 
-    // Clear errors when switching tabs
-    useEffect(() => {
-        setError(null);
-    }, [isRegister]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setIsSubmitting(true);
-        setError(null);
+  function resetOtpState() {
+    setOtp("");
+    setOtpSent(false);
+    setOtpVerified(false);
+    setOtpToken(null);
+  }
 
-        try {
-            if (isRegister) {
-                if (name.length < 2) throw new Error("Name must be at least 2 characters.");
-                if (password.length < 6) throw new Error("Password must be at least 6 characters.");
+  async function handleSendOtp(targetEmail: string, purpose: "REGISTER" | "GOOGLE") {
+    const cleanEmail = targetEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      setError("Please enter a valid email address first.");
+      return;
+    }
 
-                await registerUser({
-                    name,
-                    email: identifier,
-                    password,
-                    phoneNumber: phoneNumber.trim() || undefined,
-                });
-                navigate("/app/wallet", { replace: true });
-            } else {
-                if (login) {
-                    await login({ email: identifier, password });
-                    window.location.href = "/app/dashboard";
-                } else {
-                    throw new Error("Login function not implemented in useAuth.");
-                }
-            }
-        } catch (err: any) {
-            const rawMessage = getErrorMessage(err, `Could not ${isRegister ? 'create account' : 'log in'}.`);
+    try {
+      setError(null);
+      setNotice(null);
+      setSendingOtp(true);
 
-            // Handle unique constraint / duplicate email database error cleanly
-            if (rawMessage.includes("duplicate key") || rawMessage.includes("already exists") || rawMessage.includes("constraint")) {
-                setError("This email is already registered. Please switch to Login and sign in instead.");
-            } else {
-                setError(rawMessage);
-            }
-        } finally {
-            setIsSubmitting(false);
+      const res = await fetch(`${API_BASE}/api/auth/send-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleanEmail, purpose }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Could not send OTP to this email.");
+      }
+
+      if (purpose === "REGISTER") {
+        setOtpSent(true);
+        setOtpVerified(false);
+        setOtpToken(null);
+      } else {
+        setGoogleOtpSent(true);
+      }
+      setNotice(`OTP sent to ${cleanEmail}. Check your inbox or spam folder.`);
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to send OTP."));
+    } finally {
+      setSendingOtp(false);
+    }
+  }
+
+  async function handleVerifyRegisterOtp() {
+    if (!email.trim() || !otp.trim()) {
+      setError("Enter both your email and the OTP.");
+      return;
+    }
+
+    try {
+      setError(null);
+      setNotice(null);
+      setVerifyingOtp(true);
+
+      const res = await fetch(`${API_BASE}/api/auth/verify-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          otp: otp.trim(),
+          purpose: "REGISTER",
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Invalid or expired OTP.");
+      }
+
+      setOtpVerified(true);
+      setOtpToken(data.verificationToken ?? "VERIFIED");
+      setNotice("Email verified. You can now create your account.");
+    } catch (err) {
+      setOtpVerified(false);
+      setError(getErrorMessage(err, "OTP verification failed."));
+    } finally {
+      setVerifyingOtp(false);
+    }
+  }
+
+  async function handleRegister(e: React.FormEvent) {
+    e.preventDefault();
+    if (!otpVerified) {
+      setError("Please verify the OTP sent to your email before creating an account.");
+      return;
+    }
+
+    try {
+      setBusy(true);
+      setError(null);
+
+      const res = await fetch(`${API_BASE}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+          otp: otp.trim(),
+          verificationToken: otpToken,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Registration failed.");
+      }
+
+      if (data.token) {
+        localStorage.setItem("campuskart.auth", JSON.stringify(data));
+        setSession?.(data);
+        navigate("/app/dashboard", { replace: true });
+      } else {
+        setTab("login");
+        setNotice("Account created! Please log in.");
+      }
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not create account."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleLogin(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      setBusy(true);
+      setError(null);
+
+      const res = await fetch(`${API_BASE}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Invalid email or password.");
+      }
+
+      localStorage.setItem("campuskart.auth", JSON.stringify(data));
+      setSession?.(data);
+      navigate("/app/dashboard", { replace: true });
+    } catch (err) {
+      setError(getErrorMessage(err, "Login failed."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Starts Google sign-in and moves into OTP verification for that Google account
+  async function handleGoogleContinue() {
+    try {
+      setBusy(true);
+      setError(null);
+      setNotice(null);
+
+      const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+      let googleEmail = email.trim().toLowerCase();
+      let googleName = name.trim() || "Google User";
+      let idToken: string | undefined;
+
+      // If Google Identity Services is loaded, request a token/credential
+      const googleGlobal = (window as unknown as {
+        google?: {
+          accounts?: {
+            oauth2?: {
+              initTokenClient: (cfg: {
+                client_id: string;
+                scope: string;
+                callback: (resp: { access_token?: string; error?: string }) => void;
+              }) => { requestAccessToken: () => void };
+            };
+          };
+        };
+      }).google;
+
+      if (clientId && googleGlobal?.accounts?.oauth2) {
+        const accessToken = await new Promise<string>((resolve, reject) => {
+          const tokenClient = googleGlobal.accounts!.oauth2!.initTokenClient({
+            client_id: clientId,
+            scope: "openid email profile",
+            callback: (resp) => {
+              if (resp.error || !resp.access_token) {
+                reject(new Error(resp.error || "Google sign-in cancelled."));
+                return;
+              }
+              resolve(resp.access_token);
+            },
+          });
+          tokenClient.requestAccessToken();
+        });
+
+        idToken = accessToken;
+        const profileRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (profileRes.ok) {
+          const profile = await profileRes.json();
+          googleEmail = (profile.email || googleEmail).toLowerCase();
+          googleName = profile.name || googleName;
         }
-    };
+      }
 
-    return (
-        <div className="relative min-h-screen w-full flex flex-col items-center justify-center p-4 overflow-hidden bg-slate-100">
-            {/* Background Image Setup (Add your image to the public folder as campus-bg.jpg) */}
-            <div
-                className="absolute inset-0 bg-cover bg-center opacity-40 mix-blend-overlay"
-                style={{ backgroundImage: `url('/campus-bg.jpg')` }}
-            />
-            <div className="absolute inset-0 bg-gradient-to-br from-indigo-900/20 to-violet-900/20 backdrop-blur-[2px]" />
+      if (!googleEmail) {
+        setError("Enter your Google email first (or configure VITE_GOOGLE_CLIENT_ID).");
+        return;
+      }
 
-            {/* Brand Header */}
-            <div className="relative z-10 flex flex-col items-center mb-6 text-center">
-                <div className="flex items-center gap-2 mb-2">
-                    <div className="bg-indigo-600 p-2.5 rounded-2xl text-white shadow-lg shadow-indigo-500/30">
-                        <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
-                        </svg>
-                    </div>
-                    <span className="text-4xl font-black text-slate-900 tracking-tight">Help<span className="text-indigo-600">Kart</span></span>
-                </div>
-                <div className="bg-amber-400 text-slate-900 text-xs font-bold px-3 py-1 rounded-full shadow-sm tracking-wide">
-                    TRAVEL AND EARN
-                </div>
-            </div>
+      setGooglePendingEmail(googleEmail);
+      setGooglePendingName(googleName);
+      setGoogleOtp("");
+      setGoogleOtpSent(false);
 
-            {/* Glassmorphism Card */}
-            <div className="relative z-10 w-full max-w-md bg-white/60 backdrop-blur-xl border border-white/50 shadow-2xl rounded-[2rem] p-6 sm:p-8">
+      // Ask backend to initiate Google account linking/creation & send OTP
+      const startRes = await fetch(`${API_BASE}/api/auth/google/start`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: googleEmail,
+          name: googleName,
+          token: idToken,
+        }),
+      });
 
-                {/* Toggle Switch Tabs */}
-                <div className="flex bg-slate-200/50 p-1.5 rounded-2xl mb-6 shadow-inner">
-                    <button
-                        type="button"
-                        onClick={() => navigate('/login')}
-                        className={`flex-1 py-3 text-sm font-bold rounded-xl transition-all ${!isRegister ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 hover:text-slate-900'}`}
-                    >
-                        Login
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => navigate('/register')}
-                        className={`flex-1 py-3 text-sm font-bold rounded-xl transition-all ${isRegister ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 hover:text-slate-900'}`}
-                    >
-                        Register
-                    </button>
-                </div>
+      if (startRes.ok) {
+        setGoogleOtpSent(true);
+        setNotice(`Google account detected (${googleEmail}). OTP sent for verification.`);
+      } else {
+        await handleSendOtp(googleEmail, "GOOGLE");
+      }
+    } catch (err) {
+      setError(getErrorMessage(err, "Google sign-in failed."));
+    } finally {
+      setBusy(false);
+    }
+  }
 
-                {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
+  async function handleVerifyGoogleOtp(e: React.FormEvent) {
+    e.preventDefault();
+    if (!googlePendingEmail || !googleOtp.trim()) {
+      setError("Enter the OTP sent to your Google email.");
+      return;
+    }
 
-                {/* Dynamic Form */}
-                <form onSubmit={handleSubmit} className="space-y-4">
+    try {
+      setVerifyingGoogleOtp(true);
+      setError(null);
 
-                    {isRegister && (
-                        <div className="relative flex items-center">
-                            <User className="absolute left-4 w-5 h-5 text-slate-500" />
-                            <input
-                                type="text"
-                                placeholder="Full Name"
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                required
-                                className="w-full bg-white/70 border border-slate-200/80 rounded-2xl py-3.5 pl-12 pr-4 text-sm text-slate-800 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all shadow-sm"
-                            />
-                        </div>
-                    )}
+      const res = await fetch(`${API_BASE}/api/auth/google/verify-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: googlePendingEmail,
+          name: googlePendingName,
+          otp: googleOtp.trim(),
+        }),
+      });
 
-                    <div className="relative flex items-center">
-                        <Mail className="absolute left-4 w-5 h-5 text-slate-500" />
-                        <input
-                            type={isRegister ? "email" : "text"}
-                            placeholder="Email"
-                            value={identifier}
-                            onChange={(e) => setIdentifier(e.target.value)}
-                            required
-                            className="w-full bg-white/70 border border-slate-200/80 rounded-2xl py-3.5 pl-12 pr-4 text-sm text-slate-800 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all shadow-sm"
-                        />
-                    </div>
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Google OTP verification failed.");
+      }
 
-                    <div className="relative flex items-center">
-                        <Lock className="absolute left-4 w-5 h-5 text-slate-500" />
-                        <input
-                            type={showPassword ? "text" : "password"}
-                            placeholder={isRegister ? "Create Password" : "Password"}
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            required
-                            className="w-full bg-white/70 border border-slate-200/80 rounded-2xl py-3.5 pl-12 pr-12 text-sm text-slate-800 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all shadow-sm"
-                        />
-                        <button
-                            type="button"
-                            onClick={() => setShowPassword(!showPassword)}
-                            className="absolute right-4 text-slate-400 hover:text-slate-600 focus:outline-none"
-                        >
-                            {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                        </button>
-                    </div>
+      localStorage.setItem("campuskart.auth", JSON.stringify(data));
+      setSession?.(data);
+      navigate("/app/dashboard", { replace: true });
+    } catch (err) {
+      setError(getErrorMessage(err, "Invalid OTP for Google account."));
+    } finally {
+      setVerifyingGoogleOtp(false);
+    }
+  }
 
-                    {isRegister && (
-                        <div className="relative flex items-center">
-                            <Phone className="absolute left-4 w-5 h-5 text-slate-500" />
-                            <input
-                                type="tel"
-                                placeholder="Phone (Optional)"
-                                value={phoneNumber}
-                                onChange={(e) => setPhoneNumber(e.target.value)}
-                                className="w-full bg-white/70 border border-slate-200/80 rounded-2xl py-3.5 pl-12 pr-4 text-sm text-slate-800 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all shadow-sm"
-                            />
-                        </div>
-                    )}
-
-                    {!isRegister && (
-                        <div className="flex justify-end pr-1">
-                            <Link to="/forgot-password" className="text-xs font-semibold text-indigo-700 hover:underline">
-                                Forgot Password?
-                            </Link>
-                        </div>
-                    )}
-
-                    <button
-                        type="submit"
-                        disabled={isSubmitting}
-                        className="w-full mt-2 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-semibold py-4 rounded-2xl shadow-lg shadow-indigo-500/30 flex items-center justify-center gap-2 group transition-all disabled:opacity-70"
-                    >
-                        <span>{isSubmitting ? "Please wait..." : isRegister ? "Create Account" : "Login to HelpKart"}</span>
-                        {!isSubmitting && <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />}
-                    </button>
-                </form>
-
-                <div className="relative flex items-center justify-center my-6">
-                    <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-slate-300/60" /></div>
-                    <span className="relative bg-transparent px-4 text-xs font-bold text-slate-500 uppercase tracking-widest">OR</span>
-                </div>
-
-                <button
-                    type="button"
-                    className="w-full bg-white hover:bg-slate-50 border border-slate-200/60 text-slate-700 font-semibold py-3.5 rounded-2xl shadow-sm flex items-center justify-center gap-3 transition-all"
-                >
-                    <svg className="w-5 h-5" viewBox="0 0 24 24">
-                        <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.8 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.9C6.2 7.2 8.9 5 12 5z"/>
-                        <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.8z"/>
-                        <path fill="#FBBC05" d="M5.3 14.7c-.2-.7-.4-1.5-.4-2.7s.2-2 .4-2.7L1.6 6.4C.6 8.4 0 10.6 0 13s.6 4.6 1.6 6.6l3.7-2.9z"/>
-                        <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.2-6.7-5.3L1.6 16C3.5 19.8 7.4 23 12 23z"/>
-                    </svg>
-                    <span>Continue with Google</span>
-                </button>
-
-            </div>
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-indigo-100 via-slate-100 to-violet-100 px-4 py-8">
+      {/* Brand Header */}
+      <div className="mb-5 flex flex-col items-center">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#5a32fa] text-white shadow-md shadow-indigo-200">
+            <ShoppingCart className="h-5 w-5" />
+          </div>
+          <span className="text-3xl font-black tracking-tight text-slate-900">
+            Help<span className="text-[#5a32fa]">Kart</span>
+          </span>
         </div>
-    );
+        <span className="mt-2 rounded-full bg-amber-400 px-3 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-900">
+          Travel and Earn
+        </span>
+      </div>
+
+      {/* Auth Card */}
+      <div className="w-full max-w-md rounded-[2rem] border border-white/80 bg-slate-100/95 p-6 shadow-xl backdrop-blur-sm">
+        {/* Login / Register Toggle */}
+        <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-200/80 p-1">
+          <button
+            type="button"
+            onClick={() => {
+              setTab("login");
+              setError(null);
+              setNotice(null);
+              setGooglePendingEmail(null);
+            }}
+            className={`rounded-xl py-2.5 text-sm font-extrabold transition-all ${
+              tab === "login"
+                ? "bg-[#5a32fa] text-white shadow-sm"
+                : "text-slate-700 hover:text-slate-900"
+            }`}
+          >
+            Login
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab("register");
+              setError(null);
+              setNotice(null);
+              setGooglePendingEmail(null);
+            }}
+            className={`rounded-xl py-2.5 text-sm font-extrabold transition-all ${
+              tab === "register"
+                ? "bg-[#5a32fa] text-white shadow-sm"
+                : "text-slate-700 hover:text-slate-900"
+            }`}
+          >
+            Register
+          </button>
+        </div>
+
+        {error ? (
+          <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-700">
+            {error}
+          </div>
+        ) : null}
+
+        {notice ? (
+          <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800">
+            {notice}
+          </div>
+        ) : null}
+
+        {googlePendingEmail ? (
+          /* Google Account OTP Verification Step */
+          <form onSubmit={handleVerifyGoogleOtp} className="mt-5 space-y-4">
+            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/80 p-4 text-left">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#5a32fa]">
+                Google Account OTP Verification
+              </p>
+              <p className="mt-1 text-sm font-bold text-slate-900">
+                {googlePendingName || "Google User"}
+              </p>
+              <p className="text-xs text-slate-600">{googlePendingEmail}</p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={googleOtp}
+                  onChange={(e) => setGoogleOtp(e.target.value.replace(/\D/g, ""))}
+                  placeholder="Enter 6-digit OTP"
+                  required
+                  className="w-full rounded-2xl border border-slate-200 bg-white py-3 pr-4 pl-10 text-sm font-bold tracking-widest text-slate-900 focus:border-[#5a32fa] focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={sendingOtp}
+                onClick={() => void handleSendOtp(googlePendingEmail, "GOOGLE")}
+                className="shrink-0 rounded-2xl border border-indigo-200 bg-white px-3.5 py-3 text-xs font-extrabold text-[#5a32fa] hover:bg-indigo-50 disabled:opacity-60"
+              >
+                {sendingOtp ? "Sending…" : googleOtpSent ? "Resend" : "Send OTP"}
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              disabled={verifyingGoogleOtp}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#5a32fa] py-3.5 text-sm font-extrabold text-white shadow-md shadow-indigo-200 transition-all hover:bg-[#4822e0] disabled:opacity-60"
+            >
+              <span>{verifyingGoogleOtp ? "Verifying…" : "Verify & Continue"}</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setGooglePendingEmail(null)}
+              className="w-full text-xs font-bold text-slate-500 hover:text-slate-800"
+            >
+              Back to {tab === "register" ? "Register" : "Login"}
+            </button>
+          </form>
+        ) : tab === "login" ? (
+          <form onSubmit={handleLogin} className="mt-5 space-y-3.5">
+            <div className="relative">
+              <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Email"
+                required
+                className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pr-4 pl-10 text-sm font-medium text-slate-900 focus:border-[#5a32fa] focus:outline-none"
+              />
+            </div>
+
+            <div className="relative">
+              <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password"
+                required
+                className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pr-16 pl-10 text-sm font-medium text-slate-900 focus:border-[#5a32fa] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute top-1/2 right-3.5 -translate-y-1/2 text-xs font-bold text-slate-500 hover:text-slate-800"
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#5a32fa] py-3.5 text-sm font-extrabold text-white shadow-md shadow-indigo-200 transition-all hover:bg-[#4822e0] disabled:opacity-60"
+            >
+              <span>{busy ? "Signing in…" : "Login"}</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleRegister} className="mt-5 space-y-3.5">
+            <div className="relative">
+              <User className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Full Name"
+                required
+                className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pr-4 pl-10 text-sm font-medium text-slate-900 focus:border-[#5a32fa] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    resetOtpState();
+                  }}
+                  placeholder="Email"
+                  required
+                  className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pr-4 pl-10 text-sm font-medium text-slate-900 focus:border-[#5a32fa] focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={sendingOtp || !email.trim()}
+                onClick={() => void handleSendOtp(email, "REGISTER")}
+                className="shrink-0 rounded-2xl border border-indigo-200 bg-white px-3.5 py-3.5 text-xs font-extrabold text-[#5a32fa] hover:bg-indigo-50 disabled:opacity-50"
+              >
+                {sendingOtp ? "Sending…" : otpSent ? "Resend" : "Send OTP"}
+              </button>
+            </div>
+
+            <div className="relative">
+              <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Create Password"
+                required
+                className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pr-16 pl-10 text-sm font-medium text-slate-900 focus:border-[#5a32fa] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute top-1/2 right-3.5 -translate-y-1/2 text-xs font-bold text-slate-500 hover:text-slate-800"
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+
+            {/* Replaces Phone (Optional) with Enter OTP */}
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={otp}
+                  onChange={(e) => {
+                    setOtp(e.target.value.replace(/\D/g, ""));
+                    setOtpVerified(false);
+                  }}
+                  placeholder="Enter OTP"
+                  required
+                  className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pr-4 pl-10 text-sm font-bold tracking-widest text-slate-900 focus:border-[#5a32fa] focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={verifyingOtp || !otpSent || otp.length < 4}
+                onClick={() => void handleVerifyRegisterOtp()}
+                className={`shrink-0 rounded-2xl px-3.5 py-3.5 text-xs font-extrabold transition-colors ${
+                  otpVerified
+                    ? "bg-emerald-600 text-white"
+                    : "bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
+                }`}
+              >
+                {otpVerified ? (
+                  <span className="inline-flex items-center gap-1">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Verified
+                  </span>
+                ) : verifyingOtp ? (
+                  "Checking…"
+                ) : (
+                  "Verify"
+                )}
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              disabled={!otpVerified || busy}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#5a32fa] py-3.5 text-sm font-extrabold text-white shadow-md shadow-indigo-200 transition-all hover:bg-[#4822e0] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
+            >
+              <span>
+                {busy
+                  ? "Creating Account…"
+                  : otpVerified
+                    ? "Create Account"
+                    : "Verify OTP to Create Account"}
+              </span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </form>
+        )}
+
+        {!googlePendingEmail ? (
+          <>
+            <div className="my-5 flex items-center gap-3 text-[11px] font-bold text-slate-400">
+              <div className="h-px flex-1 bg-slate-200" />
+              <span>OR</span>
+              <div className="h-px flex-1 bg-slate-200" />
+            </div>
+
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleGoogleContinue()}
+              className="flex w-full items-center justify-center gap-2.5 rounded-2xl border border-slate-200 bg-white py-3.5 text-sm font-bold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-60"
+            >
+              <span className="text-base font-black text-[#4285F4]">G</span>
+              <span>Continue with Google</span>
+            </button>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
 }
