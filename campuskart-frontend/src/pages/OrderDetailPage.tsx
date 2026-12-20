@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, Lock, MapPin, Truck } from "lucide-react";
+import { ArrowRight, Lock, MapPin, MessageCircle, Star, Truck } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   acceptOrder,
@@ -38,6 +38,7 @@ export function OrderDetailPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [otp, setOtp] = useState("");
   const [reason, setReason] = useState("");
+  const [rating, setRating] = useState<number>(5);
   const [busy, setBusy] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
 
@@ -281,9 +282,21 @@ export function OrderDetailPage() {
         {/* Consumer OTP Panel */}
         {isConsumer ? <OtpPanel otp={order.deliveryOtp} /> : null}
 
+        {/* Open Chat Inbox Button */}
+        {chatEnabled ? (
+          <button
+            type="button"
+            onClick={() => navigate(`/app/chats?orderId=${order.id}`)}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#5a32fa] px-4 py-3.5 text-sm font-bold text-white shadow-md shadow-indigo-200 transition-all hover:bg-[#4822e0] active:scale-[0.98]"
+          >
+            <MessageCircle className="h-4 w-4" />
+            <span>Open Order Chat</span>
+          </button>
+        ) : null}
+
         {/* Accept This Run Card (Available View) */}
         {isAvailable && order.status === "PENDING_ACCEPTANCE" ? (
-          <div className="rounded-[1.75rem] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] border border-slate-100">
+          <div className="rounded-[1.75rem] border border-slate-100 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
             <div className="flex items-center gap-3">
               <div
                 className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${primary.iconBg} ${primary.iconColor}`}
@@ -295,7 +308,7 @@ export function OrderDetailPage() {
               </h2>
             </div>
 
-            <div className="mt-4 flex items-center justify-between rounded-2xl bg-emerald-50/90 px-4 py-3.5 border border-emerald-100">
+            <div className="mt-4 flex items-center justify-between rounded-2xl border border-emerald-100 bg-emerald-50/90 px-4 py-3.5">
               <div className="flex items-center gap-3">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
                   <Lock className="h-4 w-4" />
@@ -388,49 +401,67 @@ export function OrderDetailPage() {
           </form>
         ) : null}
 
-        {/* Consumer: Cancel Request */}
+        {/* Consumer: Cancel Request (blocked once PURCHASED) */}
         {isConsumer &&
         (order.status === "PENDING_ACCEPTANCE" ||
-          order.status === "ACCEPTED" ||
-          order.status === "PURCHASED") ? (
+          order.status === "ACCEPTED") ? (
           <button
             type="button"
             onClick={() => setCancelOpen(true)}
-            className="rounded-full border border-red-200 px-4 py-2 text-sm font-semibold text-red-700"
+            className="rounded-full border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50"
           >
             Cancel request
           </button>
         ) : null}
 
-        {/* Consumer: Rate This Run */}
+        {/* Consumer: 1-5 Star Rating */}
         {isConsumer && order.status === "DELIVERED" ? (
           <form
-            className="rounded-3xl bg-white p-5 shadow-card"
+            className="rounded-[1.75rem] border border-slate-100 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)]"
             onSubmit={(event) => {
               event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              const badService = form.get("badService") === "on";
               void runAction(
-                () => rateSupplier(order.id, { badService }),
-                "Rating submitted.",
+                () => rateSupplier(order.id, { rating }),
+                "Thank you! Your rating has been submitted.",
               );
             }}
           >
-            <h2 className="font-display text-2xl">Rate this run</h2>
-            <p className="mt-2 text-sm text-slate-500">
-              There is no star-rating API. Checking this box applies a 10%
-              supplier-rating penalty.
+            <h2 className="font-display text-2xl font-extrabold text-slate-900">
+              Rate this run
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              How was your delivery with {order.supplierName ?? "your runner"}?
             </p>
-            <label className="mt-4 flex items-center gap-2 text-sm">
-              <input type="checkbox" name="badService" />
-              Report bad service
-            </label>
+
+            <div className="mt-4 flex items-center gap-1.5">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setRating(star)}
+                  className="rounded-xl p-1 transition-transform active:scale-90"
+                  aria-label={`Rate ${star} stars`}
+                >
+                  <Star
+                    className={`h-8 w-8 transition-colors ${
+                      star <= rating
+                        ? "fill-amber-400 text-amber-400"
+                        : "text-slate-200 hover:text-amber-200"
+                    }`}
+                  />
+                </button>
+              ))}
+              <span className="ml-2 rounded-full bg-indigo-50 px-3 py-1 text-xs font-extrabold text-[#5a32fa]">
+                {rating} / 5
+              </span>
+            </div>
+
             <button
               type="submit"
               disabled={busy}
-              className="mt-4 rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+              className="mt-5 w-full rounded-2xl bg-[#5a32fa] px-4 py-3 text-sm font-bold text-white shadow-md shadow-indigo-200 transition-all hover:bg-[#4822e0] active:scale-[0.98] disabled:opacity-60"
             >
-              Submit rating
+              {busy ? "Submitting..." : "Submit rating"}
             </button>
           </form>
         ) : null}
@@ -448,9 +479,8 @@ export function OrderDetailPage() {
         title="Cancel this request?"
         description={
           <p>
-            The backend currently sets the order to CANCELLED and does not call
-            the escrow refund method. Locked funds may stay locked until that
-            TODO is implemented.
+            Are you sure you want to cancel this request? Once a runner marks
+            items as purchased, cancellation is no longer allowed.
           </p>
         }
         confirmLabel="Cancel anyway"
@@ -460,7 +490,7 @@ export function OrderDetailPage() {
         onConfirm={() => {
           void runAction(
             () => cancelOrder(order.id, { reason }),
-            "Order cancelled. Escrow refund is not currently invoked by the backend.",
+            "Order cancelled successfully.",
           ).then((ok) => {
             if (ok) setCancelOpen(false);
           });
