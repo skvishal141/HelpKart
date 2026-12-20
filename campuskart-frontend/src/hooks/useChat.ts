@@ -6,7 +6,12 @@ import type { ChatMessageDto } from "../types/chat";
 import { getErrorMessage } from "../utils/errors";
 import { readSession } from "../utils/storage";
 
-const WS_BASE_URL = (import.meta.env.VITE_WS_BASE_URL as string | undefined) ?? "";
+const WS_BASE_URL = (
+  (import.meta.env.VITE_WS_BASE_URL as string | undefined) ||
+  (import.meta.env.VITE_API_BASE_URL as string | undefined) ||
+  (import.meta.env.VITE_API_URL as string | undefined) ||
+  "https://helpkart-1.onrender.com"
+).replace(/\/+$/, "");
 
 interface UseChatOptions {
   orderId: string;
@@ -56,6 +61,7 @@ export function useChat({ orderId, enabled }: UseChatOptions) {
       onConnect: () => {
         setSocketStatus("connected");
         setSocketDetail(null);
+        setUserError(null);
         subscriptionRef.current?.unsubscribe();
         subscriptionRef.current = client.subscribe(`/topic/orders/${orderId}`, (frame: IMessage) => {
           try {
@@ -75,9 +81,7 @@ export function useChat({ orderId, enabled }: UseChatOptions) {
       },
       onWebSocketError: () => {
         setSocketStatus("error");
-        setSocketDetail(
-          "SockJS handshake failed. The backend currently requires a JWT on HTTP requests, but SockJS cannot send an Authorization header. REST history still works.",
-        );
+        setSocketDetail("Could not connect to live chat. Retrying automatically...");
       },
       onWebSocketClose: () => {
         setSocketStatus((current) => (current === "connected" ? "connecting" : current));
