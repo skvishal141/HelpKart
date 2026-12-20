@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+
 import {
   ArrowRight,
-  Bell,
   Calendar,
   Check,
   ChevronRight,
@@ -14,6 +14,7 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
+import { ChatHeaderButton } from "../components/layout/ChatHeaderButton";
 import { Link } from "react-router-dom";
 import { getMyDeliveries } from "../api/ordersApi";
 import { getWalletTransactions } from "../api/walletApi";
@@ -254,14 +255,7 @@ export function WalletPage() {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void load()}
-          title="Refresh wallet"
-          className="flex h-10 w-10 items-center justify-center rounded-2xl border border-slate-100 bg-white text-slate-700 shadow-sm transition-colors hover:bg-slate-50"
-        >
-          <Bell className="h-5 w-5" />
-        </button>
+        <ChatHeaderButton />
       </header>
 
       <main className="mx-auto max-w-xl px-4 pt-1 space-y-5">
