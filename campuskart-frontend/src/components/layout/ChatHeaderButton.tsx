@@ -1,57 +1,67 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { MessageCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { getChatHistory } from "../../api/chatApi";
 import { getMyDeliveries, getMyRequests } from "../../api/ordersApi";
 import { useAuth } from "../../hooks/useAuth";
-import { countUnreadMessages } from "../../utils/chatUnread";
+import { CHAT_READ_EVENT, countUnreadMessages } from "../../utils/chatUnread";
 import { canOpenChat } from "../../utils/status";
 
 export function ChatHeaderButton() {
   const { session } = useAuth();
   const [totalUnread, setTotalUnread] = useState(0);
 
+  const fetchUnread = useCallback(async (isActive: () => boolean) => {
+    try {
+      const [reqs, dels] = await Promise.all([
+        getMyRequests(),
+        getMyDeliveries(),
+      ]);
+      const activeOrderIds = [
+        ...reqs
+          .filter((o) => canOpenChat(o.status) && o.supplierName)
+          .map((o) => o.id),
+        ...dels.filter((o) => canOpenChat(o.status)).map((o) => o.id),
+      ];
+
+      const counts = await Promise.all(
+        activeOrderIds.map(async (id) => {
+          try {
+            const history = await getChatHistory(id);
+            return countUnreadMessages(id, history, session?.name);
+          } catch {
+            return 0;
+          }
+        }),
+      );
+
+      if (isActive()) {
+        setTotalUnread(counts.reduce((sum, n) => sum + n, 0));
+      }
+    } catch {
+      // Ignore unread fetch errors
+    }
+  }, [session?.name]);
+
   useEffect(() => {
     let active = true;
+    const isActive = () => active;
 
-    const fetchUnread = async () => {
-      try {
-        const [reqs, dels] = await Promise.all([
-          getMyRequests(),
-          getMyDeliveries(),
-        ]);
-        const activeOrderIds = [
-          ...reqs
-            .filter((o) => canOpenChat(o.status) && o.supplierName)
-            .map((o) => o.id),
-          ...dels.filter((o) => canOpenChat(o.status)).map((o) => o.id),
-        ];
+    void fetchUnread(isActive);
 
-        const counts = await Promise.all(
-          activeOrderIds.map(async (id) => {
-            try {
-              const history = await getChatHistory(id);
-              return countUnreadMessages(id, history, session?.name);
-            } catch {
-              return 0;
-            }
-          }),
-        );
-
-        if (active) {
-          setTotalUnread(counts.reduce((sum, n) => sum + n, 0));
-        }
-      } catch {
-        // Ignore unread fetch errors
-      }
+    const onUpdate = () => {
+      void fetchUnread(isActive);
     };
 
-    void fetchUnread();
+    window.addEventListener(CHAT_READ_EVENT, onUpdate);
+    window.addEventListener("storage", onUpdate);
 
     return () => {
       active = false;
+      window.removeEventListener(CHAT_READ_EVENT, onUpdate);
+      window.removeEventListener("storage", onUpdate);
     };
-  }, [session?.name]);
+  }, [fetchUnread]);
 
   return (
     <Link
