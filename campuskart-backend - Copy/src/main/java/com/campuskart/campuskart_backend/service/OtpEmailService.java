@@ -4,7 +4,10 @@ import com.campuskart.campuskart_backend.entity.OtpVerification;
 import com.campuskart.campuskart_backend.repository.OtpVerificationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.*;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
@@ -15,6 +18,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -28,11 +32,14 @@ public class OtpEmailService {
     private final OtpVerificationRepository otpRepo;
     private final RestTemplate restTemplate = new RestTemplate();
 
-    @Value("${app.mail.resend-api-key:}")
-    private String resendApiKey;
+    @Value("${app.mail.brevo-api-key:}")
+    private String brevoApiKey;
 
-    @Value("${app.mail.from:HelpKart <onboarding@resend.dev>}")
+    @Value("${app.mail.from:prajapatvishal013@gmail.com}")
     private String mailFrom;
+
+    @Value("${app.mail.from-name:HelpKart}")
+    private String mailFromName;
 
     @Transactional
     public void sendOtp(String rawEmail, String purpose) {
@@ -108,15 +115,14 @@ public class OtpEmailService {
             throw new IllegalArgumentException("OTP verification expired. Please verify again.");
         }
 
-        // Single-use consumption
         record.setVerificationToken(null);
         record.setTokenExpiresAt(null);
         otpRepo.save(record);
     }
 
     private void dispatchEmail(String toEmail, String purpose, String otp) {
-        if (resendApiKey == null || resendApiKey.isBlank()) {
-            throw new IllegalStateException("Email service is not configured (missing RESEND_API_KEY).");
+        if (brevoApiKey == null || brevoApiKey.isBlank()) {
+            throw new IllegalStateException("Email service is not configured (missing BREVO_API_KEY).");
         }
 
         String subject = "GOOGLE".equals(purpose)
@@ -131,18 +137,19 @@ public class OtpEmailService {
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setBearerAuth(resendApiKey.trim());
+        headers.setAccept(List.of(MediaType.APPLICATION_JSON));
+        headers.set("api-key", brevoApiKey.trim());
 
         Map<String, Object> body = Map.of(
-                "from", mailFrom,
-                "to", new String[]{toEmail},
+                "sender", Map.of("name", mailFromName, "email", mailFrom),
+                "to", List.of(Map.of("email", toEmail)),
                 "subject", subject,
-                "html", html
+                "htmlContent", html
         );
 
         var entity = new HttpEntity<>(body, headers);
         ResponseEntity<String> resp = restTemplate.postForEntity(
-                "https://api.resend.com/emails",
+                "https://api.brevo.com/v3/smtp/email",
                 entity,
                 String.class
         );
