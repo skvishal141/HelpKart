@@ -25,7 +25,8 @@ public class OrderResponse {
     private BigDecimal escrowAmount;
     private BigDecimal appCommission;
     private BigDecimal supplierDeliveryFee;
-    private String deliveryOtp; // Exposed so consumer knows their verification code
+    private String deliveryOtp;
+    private Integer rating;
     private List<OrderItemResponse> items;
     private LocalDateTime createdAt;
 }
