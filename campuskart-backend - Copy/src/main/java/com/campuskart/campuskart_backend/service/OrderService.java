@@ -203,6 +203,9 @@ public class OrderService {
         if (order.getStatus() != OrderStatus.DELIVERED) {
             throw new IllegalStateException("You can only rate a completed delivery");
         }
+        if (order.getRating() != null) {
+            throw new IllegalStateException("You have already rated this delivery");
+        }
 
         order.setRating(rating);
         orderRepository.save(order);
@@ -277,6 +280,7 @@ public class OrderService {
                 .appCommission(order.getAppCommission())
                 .supplierDeliveryFee(order.getSupplierDeliveryFee())
                 .deliveryOtp(order.getDeliveryOtp())
+                .rating(order.getRating())
                 .items(itemResponses)
                 .createdAt(order.getCreatedAt())
                 .build();
