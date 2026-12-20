@@ -140,7 +140,7 @@ public class OtpEmailService {
                 "html", html
         );
 
-        HttpEntity> entity = new HttpEntity<>(body, headers);
+        var entity = new HttpEntity<>(body, headers);
         ResponseEntity<String> resp = restTemplate.postForEntity(
                 "https://api.resend.com/emails",
                 entity,
