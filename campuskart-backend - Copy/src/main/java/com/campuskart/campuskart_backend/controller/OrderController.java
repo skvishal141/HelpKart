@@ -3,6 +3,7 @@ package com.campuskart.campuskart_backend.controller;
 import com.campuskart.campuskart_backend.dto.request.AcceptOrderRequest;
 import com.campuskart.campuskart_backend.dto.request.CreateOrderRequest;
 import com.campuskart.campuskart_backend.dto.request.VerifyOtpRequest;
+import com.campuskart.campuskart_backend.dto.response.DashboardStatsResponse;
 import com.campuskart.campuskart_backend.dto.response.OrderResponse;
 import com.campuskart.campuskart_backend.service.OrderService;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,11 @@ public class OrderController {
         return ResponseEntity.ok(orderService.getMySupplierDeliveries(principal.getName()));
     }
 
+    @GetMapping("/dashboard/stats")
+    public ResponseEntity<DashboardStatsResponse> getDashboardStats(Principal principal) {
+        return ResponseEntity.ok(orderService.getDashboardStats(principal.getName()));
+    }
+
     @PatchMapping("/{orderId}/accept")
     public ResponseEntity<OrderResponse> acceptOrder(
             @PathVariable UUID orderId,
@@ -85,10 +91,10 @@ public class OrderController {
     @PostMapping("/{orderId}/rate-supplier")
     public ResponseEntity<String> rateSupplier(
             @PathVariable UUID orderId,
-            @RequestBody Map<String, Boolean> request,
+            @RequestBody Map<String, Integer> request,
             Principal principal
     ) {
-        orderService.rateSupplier(orderId, request.getOrDefault("badService", false), principal.getName());
+        orderService.rateSupplier(orderId, request.get("rating"), principal.getName());
         return ResponseEntity.ok("Rating submitted");
     }
 }
