@@ -32,13 +32,6 @@ export function AuthPage() {
   const [sendingOtp, setSendingOtp] = useState(false);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
 
-  // Google + OTP state
-  const [googlePendingEmail, setGooglePendingEmail] = useState<string | null>(null);
-  const [googlePendingName, setGooglePendingName] = useState<string | null>(null);
-  const [googleOtp, setGoogleOtp] = useState("");
-  const [googleOtpSent, setGoogleOtpSent] = useState(false);
-  const [verifyingGoogleOtp, setVerifyingGoogleOtp] = useState(false);
-
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -51,7 +44,6 @@ export function AuthPage() {
     setTab(nextTab);
     setError(null);
     setNotice(null);
-    setGooglePendingEmail(null);
     navigate(nextTab === "register" ? "/register" : "/login", { replace: true });
   }
 
@@ -61,8 +53,8 @@ export function AuthPage() {
     }
     setSession({
       token: data.token,
-      email: data.email || email.trim().toLowerCase() || googlePendingEmail || "",
-      name: data.name || name.trim() || googlePendingName || undefined,
+      email: data.email || email.trim().toLowerCase() || "",
+      name: data.name || name.trim() || undefined,
     });
     navigate("/app/dashboard", { replace: true });
   }
@@ -74,7 +66,7 @@ export function AuthPage() {
     setOtpToken(null);
   }
 
-  async function handleSendOtp(targetEmail: string, purpose: "REGISTER" | "GOOGLE") {
+  async function handleSendOtp(targetEmail: string, purpose: "REGISTER") {
     const cleanEmail = targetEmail.trim().toLowerCase();
     if (!cleanEmail) {
       setError("Please enter a valid email address first.");
@@ -97,13 +89,9 @@ export function AuthPage() {
         throw new Error(data.message || "Could not send OTP to this email.");
       }
 
-      if (purpose === "REGISTER") {
-        setOtpSent(true);
-        setOtpVerified(false);
-        setOtpToken(null);
-      } else {
-        setGoogleOtpSent(true);
-      }
+      setOtpSent(true);
+      setOtpVerified(false);
+      setOtpToken(null);
       setNotice(`OTP sent to ${cleanEmail}. Check your inbox or spam folder.`);
     } catch (err) {
       setError(getErrorMessage(err, "Failed to send OTP."));
@@ -218,128 +206,6 @@ export function AuthPage() {
     }
   }
 
-  // Starts Google sign-in and moves into OTP verification for that Google account
-  async function handleGoogleContinue() {
-    try {
-      setBusy(true);
-      setError(null);
-      setNotice(null);
-
-      const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-      let googleEmail = email.trim().toLowerCase();
-      let googleName = name.trim() || "Google User";
-      let idToken: string | undefined;
-
-      // If Google Identity Services is loaded, request a token/credential
-      const googleGlobal = (window as unknown as {
-        google?: {
-          accounts?: {
-            oauth2?: {
-              initTokenClient: (cfg: {
-                client_id: string;
-                scope: string;
-                callback: (resp: { access_token?: string; error?: string }) => void;
-              }) => { requestAccessToken: () => void };
-            };
-          };
-        };
-      }).google;
-
-      if (clientId && googleGlobal?.accounts?.oauth2) {
-        const accessToken = await new Promise<string>((resolve, reject) => {
-          const tokenClient = googleGlobal.accounts!.oauth2!.initTokenClient({
-            client_id: clientId,
-            scope: "openid email profile",
-            callback: (resp) => {
-              if (resp.error || !resp.access_token) {
-                reject(new Error(resp.error || "Google sign-in cancelled."));
-                return;
-              }
-              resolve(resp.access_token);
-            },
-          });
-          tokenClient.requestAccessToken();
-        });
-
-        idToken = accessToken;
-        const profileRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        if (profileRes.ok) {
-          const profile = await profileRes.json();
-          googleEmail = (profile.email || googleEmail).toLowerCase();
-          googleName = profile.name || googleName;
-        }
-      }
-
-      if (!googleEmail) {
-        setError("Enter your Google email first (or configure VITE_GOOGLE_CLIENT_ID).");
-        return;
-      }
-
-      setGooglePendingEmail(googleEmail);
-      setGooglePendingName(googleName);
-      setGoogleOtp("");
-      setGoogleOtpSent(false);
-
-      // Ask backend to initiate Google account linking/creation & send OTP
-      const startRes = await fetch(`${API_BASE}/api/auth/google/start`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: googleEmail,
-          name: googleName,
-          token: idToken,
-        }),
-      });
-
-      if (startRes.ok) {
-        setGoogleOtpSent(true);
-        setNotice(`Google account detected (${googleEmail}). OTP sent for verification.`);
-      } else {
-        await handleSendOtp(googleEmail, "GOOGLE");
-      }
-    } catch (err) {
-      setError(getErrorMessage(err, "Google sign-in failed."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleVerifyGoogleOtp(e: React.FormEvent) {
-    e.preventDefault();
-    if (!googlePendingEmail || !googleOtp.trim()) {
-      setError("Enter the OTP sent to your Google email.");
-      return;
-    }
-
-    try {
-      setVerifyingGoogleOtp(true);
-      setError(null);
-
-      const res = await fetch(`${API_BASE}/api/auth/google/verify-otp`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: googlePendingEmail,
-          name: googlePendingName,
-          otp: googleOtp.trim(),
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data.message || "Google OTP verification failed.");
-      }
-
-      completeAuth(data);
-    } catch (err) {
-      setError(getErrorMessage(err, "Invalid OTP for Google account."));
-    } finally {
-      setVerifyingGoogleOtp(false);
-    }
-  }
-
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-indigo-100 via-slate-100 to-violet-100 px-4 py-8">
       {/* Brand Header */}
@@ -397,61 +263,7 @@ export function AuthPage() {
           </div>
         ) : null}
 
-        {googlePendingEmail ? (
-          /* Google Account OTP Verification Step */
-          <form onSubmit={handleVerifyGoogleOtp} className="mt-5 space-y-4">
-            <div className="rounded-2xl border border-indigo-200 bg-indigo-50/80 p-4 text-left">
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#5a32fa]">
-                Google Account OTP Verification
-              </p>
-              <p className="mt-1 text-sm font-bold text-slate-900">
-                {googlePendingName || "Google User"}
-              </p>
-              <p className="text-xs text-slate-600">{googlePendingEmail}</p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={googleOtp}
-                  onChange={(e) => setGoogleOtp(e.target.value.replace(/\D/g, ""))}
-                  placeholder="Enter 6-digit OTP"
-                  required
-                  className="w-full rounded-2xl border border-slate-200 bg-white py-3 pr-4 pl-10 text-sm font-bold tracking-widest text-slate-900 focus:border-[#5a32fa] focus:outline-none"
-                />
-              </div>
-              <button
-                type="button"
-                disabled={sendingOtp}
-                onClick={() => void handleSendOtp(googlePendingEmail, "GOOGLE")}
-                className="shrink-0 rounded-2xl border border-indigo-200 bg-white px-3.5 py-3 text-xs font-extrabold text-[#5a32fa] hover:bg-indigo-50 disabled:opacity-60"
-              >
-                {sendingOtp ? "Sending…" : googleOtpSent ? "Resend" : "Send OTP"}
-              </button>
-            </div>
-
-            <button
-              type="submit"
-              disabled={verifyingGoogleOtp}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#5a32fa] py-3.5 text-sm font-extrabold text-white shadow-md shadow-indigo-200 transition-all hover:bg-[#4822e0] disabled:opacity-60"
-            >
-              <span>{verifyingGoogleOtp ? "Verifying…" : "Verify & Continue"}</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setGooglePendingEmail(null)}
-              className="w-full text-xs font-bold text-slate-500 hover:text-slate-800"
-            >
-              Back to {tab === "register" ? "Register" : "Login"}
-            </button>
-          </form>
-        ) : tab === "login" ? (
+        {tab === "login" ? (
           <form onSubmit={handleLogin} className="mt-5 space-y-3.5">
             <div className="relative">
               <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -551,7 +363,6 @@ export function AuthPage() {
               </button>
             </div>
 
-            {/* Replaces Phone (Optional) with Enter OTP */}
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
                 <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -607,26 +418,6 @@ export function AuthPage() {
             </button>
           </form>
         )}
-
-        {!googlePendingEmail ? (
-          <>
-            <div className="my-5 flex items-center gap-3 text-[11px] font-bold text-slate-400">
-              <div className="h-px flex-1 bg-slate-200" />
-              <span>OR</span>
-              <div className="h-px flex-1 bg-slate-200" />
-            </div>
-
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleGoogleContinue()}
-              className="flex w-full items-center justify-center gap-2.5 rounded-2xl border border-slate-200 bg-white py-3.5 text-sm font-bold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-60"
-            >
-              <span className="text-base font-black text-[#4285F4]">G</span>
-              <span>Continue with Google</span>
-            </button>
-          </>
-        ) : null}
       </div>
     </div>
   );
