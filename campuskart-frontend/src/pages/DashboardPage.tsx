@@ -101,7 +101,7 @@ export function DashboardPage() {
     }, [session]);
 
     return (
-        <div className="min-h-screen bg-gradient-to-b from-indigo-50 via-white to-slate-50 pb-28 font-sans">
+        <div className="bg-gradient-to-b from-indigo-50 via-white to-slate-50 pb-4 font-sans">
 
             {/* Slide-out Navigation Drawer */}
             <SlideMenu isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} />
