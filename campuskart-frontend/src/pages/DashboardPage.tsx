@@ -1,6 +1,17 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "../hooks/useAuth";
-import { ArrowRight, Package, ShoppingCart, Star, Menu, Coins } from "lucide-react";
+import {
+    ArrowRight,
+    Package,
+    ShoppingCart,
+    Star,
+    Menu,
+    Coins,
+    ShieldCheck,
+    Clock,
+    Wallet,
+    Users,
+} from "lucide-react";
 import { Link } from "react-router-dom";
 import { SlideMenu } from "../components/layout/SlideMenu";
 import { ChatHeaderButton } from "../components/layout/ChatHeaderButton";
@@ -10,6 +21,37 @@ interface DashboardStats {
     completedDeliveries: number;
     averageRating: number;
 }
+
+const BENEFITS = [
+    {
+        icon: Wallet,
+        title: "Earn on Your Route",
+        description: "Turn everyday travel or market trips into extra income.",
+        bg: "bg-indigo-50",
+        color: "text-[#5a32fa]",
+    },
+    {
+        icon: Clock,
+        title: "Fast Local Delivery",
+        description: "Get essentials, food, or parcels delivered quickly by travellers.",
+        bg: "bg-amber-50",
+        color: "text-amber-500",
+    },
+    {
+        icon: ShieldCheck,
+        title: "Safe OTP Handover",
+        description: "4-digit OTP verification ensures secure delivery every time.",
+        bg: "bg-emerald-50",
+        color: "text-emerald-600",
+    },
+    {
+        icon: Users,
+        title: "Trusted Community",
+        description: "A reliable peer-to-peer network built for everyday convenience.",
+        bg: "bg-sky-50",
+        color: "text-sky-600",
+    },
+];
 
 export function DashboardPage() {
     const { session } = useAuth();
@@ -83,7 +125,7 @@ export function DashboardPage() {
                 <ChatHeaderButton />
             </header>
 
-            <main className="px-5 mt-6 space-y-8">
+            <main className="px-5 mt-6 space-y-6">
 
                 {/* User Greeting & Avatar */}
                 <div className="flex items-center gap-4">
@@ -101,7 +143,7 @@ export function DashboardPage() {
                 </div>
 
                 {/* Hero Slogan */}
-                <div className="text-center pt-2 pb-4">
+                <div className="text-center pt-2 pb-2">
                     <h2 className="text-[2.2rem] font-black italic text-slate-900 tracking-tight leading-none">
                         Travel and <span className="text-amber-400 relative inline-block">
                             Earn
@@ -135,7 +177,7 @@ export function DashboardPage() {
                         </div>
                     </Link>
 
-                    <Link to="/app/create" className="bg-white rounded-[1.5rem] p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-50 group transition-transform active:scale-95 flex flex-col h-56">
+                    <Link to="/app/create" className="relative bg-white rounded-[1.5rem] p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-50 group transition-transform active:scale-95 flex flex-col h-56">
                         <div className="bg-indigo-50 w-12 h-12 flex items-center justify-center rounded-2xl mb-auto text-[#5a32fa]">
                             <ShoppingCart className="w-6 h-6" />
                         </div>
@@ -145,14 +187,11 @@ export function DashboardPage() {
                                 Send a package with a traveller and save time.
                             </p>
                         </div>
-                        <div className="absolute bottom-5 right-5 w-8 h-8 bg-[#5a32fa] rounded-full flex items-center justify-center text-white group-hover:translate-x-1 transition-transform">
-                            <ArrowRight className="w-4 h-4" />
-                        </div>
                     </Link>
                 </div>
 
                 {/* Live Stats Row */}
-                <div className="bg-white rounded-3xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-50 flex items-center justify-between mt-2">
+                <div className="bg-white rounded-3xl p-5 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-50 flex items-center justify-between">
 
                     <div className="flex flex-col items-center gap-1 flex-1">
                         <div className="flex items-center gap-1.5">
@@ -195,6 +234,38 @@ export function DashboardPage() {
                     </div>
 
                 </div>
+
+                {/* Why Use HelpKart Section */}
+                <section className="space-y-3 pt-1">
+                    <div className="flex items-center justify-between px-1">
+                        <h3 className="text-sm font-bold text-slate-900 tracking-tight">
+                            Why Use HelpKart?
+                        </h3>
+                        <span className="text-[11px] font-semibold text-[#5a32fa]">
+                            Peer-to-Peer Delivery
+                        </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                        {BENEFITS.map(({ icon: Icon, title, description, bg, color }) => (
+                            <div
+                                key={title}
+                                className="bg-white rounded-2xl p-4 shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-50 flex flex-col gap-2"
+                            >
+                                <div className={`w-9 h-9 ${bg} ${color} rounded-xl flex items-center justify-center`}>
+                                    <Icon className="w-4 h-4" />
+                                </div>
+                                <div>
+                                    <h4 className="text-xs font-bold text-slate-900">{title}</h4>
+                                    <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                                        {description}
+                                    </p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+
             </main>
         </div>
     );
