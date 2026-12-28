@@ -1,10 +1,20 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Mail, Lock, User, KeyRound, ArrowRight, ShoppingCart } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  KeyRound,
+  Lock,
+  Mail,
+  ShoppingCart,
+  User,
+} from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { getErrorMessage } from "../utils/errors";
 
 type AuthTab = "login" | "register";
+type LoginMode = "password" | "forgot-email" | "forgot-verify";
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ||
@@ -19,6 +29,8 @@ export function AuthPage() {
   const [tab, setTab] = useState<AuthTab>(() =>
     location.pathname.includes("register") ? "register" : "login",
   );
+  const [loginMode, setLoginMode] = useState<LoginMode>("password");
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -32,6 +44,13 @@ export function AuthPage() {
   const [sendingOtp, setSendingOtp] = useState(false);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
 
+  // Forgot password / Email OTP login state
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotOtp, setForgotOtp] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [forgotCooldown, setForgotCooldown] = useState(0);
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -40,20 +59,48 @@ export function AuthPage() {
     setTab(location.pathname.includes("register") ? "register" : "login");
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (forgotCooldown <= 0) return;
+    const timer = window.setTimeout(() => setForgotCooldown((prev) => prev - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [forgotCooldown]);
+
   function switchTab(nextTab: AuthTab) {
     setTab(nextTab);
+    setLoginMode("password");
     setError(null);
     setNotice(null);
     navigate(nextTab === "register" ? "/register" : "/login", { replace: true });
   }
 
-  function completeAuth(data: { token?: string; email?: string; name?: string }) {
+  function openForgotPassword() {
+    setForgotEmail(email.trim());
+    setForgotOtp("");
+    setNewPassword("");
+    setShowNewPassword(false);
+    setError(null);
+    setNotice(null);
+    setLoginMode("forgot-email");
+  }
+
+  function backToLogin() {
+    setForgotOtp("");
+    setNewPassword("");
+    setError(null);
+    setNotice(null);
+    setLoginMode("password");
+  }
+
+  function completeAuth(
+    data: { token?: string; email?: string; name?: string },
+    fallbackEmail?: string,
+  ) {
     if (!data.token) {
       throw new Error("Login succeeded, but no auth token was returned.");
     }
     setSession({
       token: data.token,
-      email: data.email || email.trim().toLowerCase() || "",
+      email: data.email || fallbackEmail || email.trim().toLowerCase() || "",
       name: data.name || name.trim() || undefined,
     });
     navigate("/app/dashboard", { replace: true });
@@ -184,11 +231,12 @@ export function AuthPage() {
       setBusy(true);
       setError(null);
 
+      const cleanEmail = email.trim().toLowerCase();
       const res = await fetch(`${API_BASE}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: email.trim().toLowerCase(),
+          email: cleanEmail,
           password,
         }),
       });
@@ -198,9 +246,88 @@ export function AuthPage() {
         throw new Error(data.message || "Invalid email or password.");
       }
 
-      completeAuth(data);
+      completeAuth(data, cleanEmail);
     } catch (err) {
       setError(getErrorMessage(err, "Login failed."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSendForgotOtp(e?: React.FormEvent) {
+    e?.preventDefault();
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      setError("Please enter your registered email address.");
+      return;
+    }
+
+    try {
+      setSendingOtp(true);
+      setError(null);
+      setNotice(null);
+
+      const res = await fetch(`${API_BASE}/api/auth/forgot-password/send-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Could not send verification code.");
+      }
+
+      setForgotEmail(cleanEmail);
+      setForgotOtp("");
+      setForgotCooldown(60);
+      setLoginMode("forgot-verify");
+      setNotice(
+        data.message ||
+          `If an account exists for ${cleanEmail}, a 6-digit OTP has been sent.`,
+      );
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to send verification code."));
+    } finally {
+      setSendingOtp(false);
+    }
+  }
+
+  async function handleVerifyForgotOtp(e: React.FormEvent) {
+    e.preventDefault();
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+    if (!cleanEmail || forgotOtp.length !== 6) {
+      setError("Enter the 6-digit OTP sent to your email.");
+      return;
+    }
+    if (newPassword && newPassword.length < 6) {
+      setError("New password must be at least 6 characters.");
+      return;
+    }
+
+    try {
+      setBusy(true);
+      setError(null);
+      setNotice(null);
+
+      const res = await fetch(`${API_BASE}/api/auth/forgot-password/verify-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: cleanEmail,
+          otp: forgotOtp.trim(),
+          newPassword: newPassword.trim() ? newPassword : null,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || "Invalid or expired OTP.");
+      }
+
+      completeAuth(data, cleanEmail);
+    } catch (err) {
+      setError(getErrorMessage(err, "OTP verification failed."));
     } finally {
       setBusy(false);
     }
@@ -264,47 +391,179 @@ export function AuthPage() {
         ) : null}
 
         {tab === "login" ? (
-          <form onSubmit={handleLogin} className="mt-5 space-y-3.5">
-            <div className="relative">
-              <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Email"
-                required
-                className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pr-4 pl-10 text-sm font-medium text-slate-900 focus:border-[#5a32fa] focus:outline-none"
-              />
-            </div>
+          loginMode === "password" ? (
+            <form onSubmit={handleLogin} className="mt-5 space-y-3.5">
+              <div className="relative">
+                <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Email"
+                  required
+                  className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pr-4 pl-10 text-sm font-medium text-slate-900 focus:border-[#5a32fa] focus:outline-none"
+                />
+              </div>
 
-            <div className="relative">
-              <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                required
-                className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pr-16 pl-10 text-sm font-medium text-slate-900 focus:border-[#5a32fa] focus:outline-none"
-              />
+              <div className="relative">
+                <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Password"
+                  required
+                  className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pr-16 pl-10 text-sm font-medium text-slate-900 focus:border-[#5a32fa] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-xs font-bold text-slate-500 hover:text-slate-800"
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+
+              <div className="flex justify-end px-1">
+                <button
+                  type="button"
+                  onClick={openForgotPassword}
+                  className="cursor-pointer border-0 bg-transparent p-0 text-xs font-bold text-[#5a32fa] hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
+
               <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                className="absolute top-1/2 right-3.5 -translate-y-1/2 text-xs font-bold text-slate-500 hover:text-slate-800"
+                type="submit"
+                disabled={busy}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#5a32fa] py-3.5 text-sm font-extrabold text-white shadow-md shadow-indigo-200 transition-all hover:bg-[#4822e0] disabled:opacity-60"
               >
-                {showPassword ? "Hide" : "Show"}
+                <span>{busy ? "Signing in…" : "Login"}</span>
+                <ArrowRight className="h-4 w-4" />
               </button>
-            </div>
+            </form>
+          ) : loginMode === "forgot-email" ? (
+            <form onSubmit={handleSendForgotOtp} className="mt-5 space-y-3.5">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900">Forgot password?</h2>
+                <p className="mt-1 text-xs font-medium text-slate-500">
+                  Enter your registered email and we&apos;ll send a 6-digit code to access your
+                  account.
+                </p>
+              </div>
 
-            <button
-              type="submit"
-              disabled={busy}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#5a32fa] py-3.5 text-sm font-extrabold text-white shadow-md shadow-indigo-200 transition-all hover:bg-[#4822e0] disabled:opacity-60"
-            >
-              <span>{busy ? "Signing in…" : "Login"}</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
+              <div className="relative">
+                <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="email"
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  placeholder="Registered Email"
+                  required
+                  className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pr-4 pl-10 text-sm font-medium text-slate-900 focus:border-[#5a32fa] focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={sendingOtp}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#5a32fa] py-3.5 text-sm font-extrabold text-white shadow-md shadow-indigo-200 transition-all hover:bg-[#4822e0] disabled:opacity-60"
+              >
+                <span>{sendingOtp ? "Sending OTP…" : "Send OTP"}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+
+              <div className="flex justify-center pt-1">
+                <button
+                  type="button"
+                  onClick={backToLogin}
+                  className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-xs font-bold text-slate-600 hover:text-[#5a32fa]"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Back to Login
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyForgotOtp} className="mt-5 space-y-3.5">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-900">Enter verification code</h2>
+                <p className="mt-1 text-xs font-medium text-slate-500">
+                  Enter the 6-digit code sent to{" "}
+                  <span className="font-bold text-slate-700">{forgotEmail}</span>.
+                </p>
+              </div>
+
+              <div className="relative">
+                <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={forgotOtp}
+                  onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, ""))}
+                  placeholder="6-digit OTP"
+                  required
+                  className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pr-4 pl-10 text-sm font-bold tracking-widest text-slate-900 focus:border-[#5a32fa] focus:outline-none"
+                />
+              </div>
+
+              <div className="relative">
+                <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type={showNewPassword ? "text" : "password"}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="New password (optional)"
+                  className="w-full rounded-2xl border border-slate-200 bg-white py-3.5 pr-16 pl-10 text-sm font-medium text-slate-900 focus:border-[#5a32fa] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPassword((v) => !v)}
+                  className="absolute top-1/2 right-3.5 -translate-y-1/2 text-xs font-bold text-slate-500 hover:text-slate-800"
+                >
+                  {showNewPassword ? "Hide" : "Show"}
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                disabled={busy || forgotOtp.length !== 6}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#5a32fa] py-3.5 text-sm font-extrabold text-white shadow-md shadow-indigo-200 transition-all hover:bg-[#4822e0] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
+              >
+                <span>{busy ? "Verifying…" : "Verify & Access Account"}</span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+
+              <div className="flex items-center justify-between px-1 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setNotice(null);
+                    setForgotOtp("");
+                    setLoginMode("forgot-email");
+                  }}
+                  className="cursor-pointer border-0 bg-transparent p-0 text-xs font-bold text-slate-600 hover:text-[#5a32fa]"
+                >
+                  Change email
+                </button>
+                <button
+                  type="button"
+                  disabled={sendingOtp || forgotCooldown > 0}
+                  onClick={() => void handleSendForgotOtp()}
+                  className="cursor-pointer border-0 bg-transparent p-0 text-xs font-bold text-[#5a32fa] hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
+                >
+                  {sendingOtp
+                    ? "Sending…"
+                    : forgotCooldown > 0
+                      ? `Resend in ${forgotCooldown}s`
+                      : "Resend OTP"}
+                </button>
+              </div>
+            </form>
+          )
         ) : (
           <form onSubmit={handleRegister} className="mt-5 space-y-3.5">
             <div className="relative">
@@ -382,7 +641,7 @@ export function AuthPage() {
               </div>
               <button
                 type="button"
-                disabled={verifyingOtp || !otpSent || otp.length < 4}
+                disabled={verifyingOtp || otpVerified || !otpSent || otp.length < 4}
                 onClick={() => void handleVerifyRegisterOtp()}
                 className={`shrink-0 rounded-2xl px-3.5 py-3.5 text-xs font-extrabold transition-colors ${
                   otpVerified
