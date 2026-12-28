@@ -28,6 +28,7 @@ public class OtpEmailService {
 
     private static final SecureRandom RNG = new SecureRandom();
     private static final int MAX_ATTEMPTS = 5;
+    private static final long RESEND_COOLDOWN_SECONDS = 60;
 
     private final OtpVerificationRepository otpRepo;
     private final RestTemplate restTemplate = new RestTemplate();
@@ -45,9 +46,23 @@ public class OtpEmailService {
     public void sendOtp(String rawEmail, String purpose) {
         String email = rawEmail.trim().toLowerCase();
         String normalizedPurpose = normalizePurpose(purpose);
+        Instant now = Instant.now();
+
+        otpRepo.findTopByEmailAndPurposeOrderByCreatedAtDesc(email, normalizedPurpose)
+                .ifPresent(latest -> {
+                    if (latest.getCreatedAt() != null
+                            && latest.getCreatedAt().plusSeconds(RESEND_COOLDOWN_SECONDS).isAfter(now)) {
+                        long wait = ChronoUnit.SECONDS.between(
+                                now,
+                                latest.getCreatedAt().plusSeconds(RESEND_COOLDOWN_SECONDS)
+                        );
+                        throw new IllegalArgumentException(
+                                "Please wait " + Math.max(1, wait) + "s before requesting another OTP."
+                        );
+                    }
+                });
 
         String otp = String.format("%06d", RNG.nextInt(1_000_000));
-        Instant now = Instant.now();
 
         OtpVerification record = OtpVerification.builder()
                 .email(email)
@@ -62,7 +77,7 @@ public class OtpEmailService {
         dispatchEmail(email, normalizedPurpose, otp);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = IllegalArgumentException.class)
     public String verifyOtp(String rawEmail, String rawOtp, String purpose) {
         String email = rawEmail.trim().toLowerCase();
         String normalizedPurpose = normalizePurpose(purpose);
@@ -73,6 +88,9 @@ public class OtpEmailService {
                 .orElseThrow(() -> new IllegalArgumentException("No OTP found. Please request a new OTP."));
 
         Instant now = Instant.now();
+        if (record.isVerified()) {
+            throw new IllegalArgumentException("OTP already used. Please request a new one.");
+        }
         if (now.isAfter(record.getExpiresAt())) {
             throw new IllegalArgumentException("OTP has expired. Please request a new one.");
         }
@@ -125,12 +143,18 @@ public class OtpEmailService {
             throw new IllegalStateException("Email service is not configured (missing BREVO_API_KEY).");
         }
 
-        String subject = "GOOGLE".equals(purpose)
-                ? "Your HelpKart Google Sign-In OTP"
-                : "Your HelpKart Verification OTP";
+        String subject = switch (purpose) {
+            case "GOOGLE" -> "Your HelpKart Google Sign-In OTP";
+            case "FORGOT_PASSWORD" -> "Your HelpKart Account Recovery OTP";
+            default -> "Your HelpKart Verification OTP";
+        };
+
+        String heading = "FORGOT_PASSWORD".equals(purpose)
+                ? "HelpKart Account Recovery Code"
+                : "HelpKart Verification Code";
 
         String html = "<div style='font-family:sans-serif;line-height:1.5'>"
-                + "<h2>HelpKart Verification Code</h2>"
+                + "<h2>" + heading + "</h2>"
                 + "<p>Your 6-digit OTP is: <strong style='font-size:22px;letter-spacing:4px'>" + otp + "</strong></p>"
                 + "<p>This code expires in 5 minutes. If you did not request this, ignore this email.</p>"
                 + "</div>";
@@ -161,6 +185,7 @@ public class OtpEmailService {
 
     private String normalizePurpose(String purpose) {
         if ("GOOGLE".equalsIgnoreCase(purpose)) return "GOOGLE";
+        if ("FORGOT_PASSWORD".equalsIgnoreCase(purpose)) return "FORGOT_PASSWORD";
         return "REGISTER";
     }
 
