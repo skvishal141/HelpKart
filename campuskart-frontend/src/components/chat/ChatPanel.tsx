@@ -1,7 +1,7 @@
-import { Reply, Send, X } from "lucide-react";
+import { Check, CheckCheck, Reply, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useChat } from "../../hooks/useChat";
-import type { ChatMessageDto } from "../../types/chat";
+import type { ChatMessageDto, MessageStatus } from "../../types/chat";
 import { markChatRead } from "../../utils/chatUnread";
 import { ErrorBanner } from "../common/ErrorBanner";
 
@@ -35,6 +35,39 @@ function parseReply(content: string): {
     }
   }
   return { body: content };
+}
+
+function formatMessageTime(timestamp?: string): string | null {
+  if (!timestamp) return null;
+  const parsed = new Date(timestamp);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function MessageTicks({ status }: { status?: MessageStatus }) {
+  if (status === "SEEN") {
+    return (
+      <span
+        className="inline-flex items-center rounded-full bg-white px-1 py-0.5 shadow-2xs"
+        title="Seen"
+        aria-label="Seen"
+      >
+        <CheckCheck className="h-3 w-3 text-[#5a32fa]" strokeWidth={2.75} />
+      </span>
+    );
+  }
+  if (status === "DELIVERED") {
+    return (
+      <span className="inline-flex items-center text-indigo-200" title="Delivered" aria-label="Delivered">
+        <CheckCheck className="h-3.5 w-3.5" strokeWidth={2.25} />
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center text-indigo-200/85" title="Sent" aria-label="Sent">
+      <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
+    </span>
+  );
 }
 
 export function ChatPanel({ orderId, enabled, currentName, hideOtpHint }: ChatPanelProps) {
@@ -109,10 +142,11 @@ export function ChatPanel({ orderId, enabled, currentName, hideOtpHint }: ChatPa
                 message.senderName.trim().toLowerCase() === currentName.trim().toLowerCase(),
             );
             const parsed = parseReply(message.content);
+            const timeLabel = formatMessageTime(message.timestamp);
 
             return (
               <div
-                key={`${message.timestamp ?? "msg"}-${index}`}
+                key={message.id ?? `${message.timestamp ?? "msg"}-${index}`}
                 className={`group flex items-center gap-1.5 ${mine ? "justify-end" : "justify-start"}`}
                 onTouchStart={(e) => {
                   touchStartX.current = e.touches[0].clientX;
@@ -162,6 +196,19 @@ export function ChatPanel({ orderId, enabled, currentName, hideOtpHint }: ChatPa
                   ) : null}
 
                   <p className="mt-0.5 break-words">{parsed.body}</p>
+
+                  <div className="mt-1 flex items-center justify-end gap-1.5">
+                    {timeLabel ? (
+                      <span
+                        className={`text-[10px] ${
+                          mine ? "text-indigo-200/90" : "text-slate-400"
+                        }`}
+                      >
+                        {timeLabel}
+                      </span>
+                    ) : null}
+                    {mine ? <MessageTicks status={message.status} /> : null}
+                  </div>
                 </div>
 
                 {!mine && (
