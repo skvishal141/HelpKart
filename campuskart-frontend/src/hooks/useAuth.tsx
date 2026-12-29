@@ -12,6 +12,29 @@ interface AuthContextValue {
   logout: () => void;
 }
 
+function extractEmailFromJwt(token: string): string {
+  try {
+    const part = token.split(".")[1];
+    if (!part) return "";
+    const base64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(
+      base64.length + ((4 - (base64.length % 4)) % 4),
+      "=",
+    );
+    const bytes = Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+    const payload = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+    if (typeof payload.email === "string" && payload.email.trim()) {
+      return payload.email.trim().toLowerCase();
+    }
+    if (typeof payload.sub === "string" && payload.sub.trim()) {
+      return payload.sub.trim().toLowerCase();
+    }
+    return "";
+  } catch {
+    return "";
+  }
+}
+
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -23,8 +46,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: Boolean(session?.token),
       setSession(next) {
         if (next?.token) {
-          writeSession(next);
-          setSessionState(next);
+          const normalized: AuthSession = {
+            ...next,
+            email: next.email?.trim().toLowerCase() || extractEmailFromJwt(next.token),
+          };
+          writeSession(normalized);
+          setSessionState(normalized);
         } else {
           clearSession();
           setSessionState(null);
@@ -32,7 +59,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       async login(payload) {
         const response = await authApi.login(payload);
-        const next: AuthSession = { token: response.token, email: payload.email };
+        const next: AuthSession = {
+          token: response.token,
+          email: payload.email.trim().toLowerCase(),
+        };
         writeSession(next);
         setSessionState(next);
       },
@@ -40,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const response = await authApi.register(payload);
         const next: AuthSession = {
           token: response.token,
-          email: payload.email,
+          email: payload.email.trim().toLowerCase(),
           name: payload.name,
         };
         writeSession(next);
