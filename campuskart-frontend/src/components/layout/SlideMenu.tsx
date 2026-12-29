@@ -1,7 +1,9 @@
-import { X, User, LogOut, Clock, Coins, ChevronRight } from "lucide-react";
+import { useState } from "react";
+import { X, User, LogOut, Clock, Coins, ChevronRight, Bell } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { FeedbackDrawerItem } from "../FeedbackDrawerItem";
+import { enablePushNotifications, unregisterPushNotifications } from "../../utils/fcm";
 
 interface SlideMenuProps {
   isOpen: boolean;
@@ -12,6 +14,8 @@ export function SlideMenu({ isOpen, onClose }: SlideMenuProps) {
   const auth = useAuth();
   const { session, logout } = auth;
   const navigate = useNavigate();
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushStatus, setPushStatus] = useState<{ ok: boolean; text: string } | null>(null);
 
   const authRecord = auth as unknown as {
     token?: string | null;
@@ -37,8 +41,31 @@ export function SlideMenu({ isOpen, onClose }: SlideMenuProps) {
   const userInitial = session?.name ? session.name.charAt(0).toUpperCase() : "U";
   const userName = session?.name || "User";
   const userEmail = session?.email || "student@curaj.ac.in";
+  const notifGranted =
+    typeof Notification !== "undefined" && Notification.permission === "granted";
+
+  const handleEnableNotifications = async () => {
+    if (!authToken) {
+      setPushStatus({ ok: false, text: "Please log in first to enable notifications." });
+      return;
+    }
+    try {
+      setPushBusy(true);
+      setPushStatus(null);
+      const res = await enablePushNotifications(authToken);
+      setPushStatus({ ok: res.ok, text: res.message });
+    } catch (err) {
+      setPushStatus({
+        ok: false,
+        text: err instanceof Error ? err.message : "Could not enable notifications.",
+      });
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const handleLogout = () => {
+    void unregisterPushNotifications(authToken);
     if (logout) logout();
     navigate("/login", { replace: true });
   };
@@ -118,6 +145,44 @@ export function SlideMenu({ isOpen, onClose }: SlideMenuProps) {
             </div>
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </Link>
+
+          <div className="space-y-1">
+            <button
+              type="button"
+              data-no-zoom
+              disabled={pushBusy}
+              onClick={() => void handleEnableNotifications()}
+              className="w-full flex items-center justify-between p-3.5 rounded-2xl hover:bg-slate-50 text-slate-700 font-semibold transition-colors group disabled:opacity-60"
+            >
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+                  <Bell className="w-5 h-5" />
+                </div>
+                <div className="text-left">
+                  <span className="block text-sm">
+                    {pushBusy
+                      ? "Enabling..."
+                      : notifGranted
+                        ? "Notifications Enabled"
+                        : "Enable Notifications"}
+                  </span>
+                  <span className="block text-[11px] font-medium text-slate-400">
+                    {notifGranted ? "Tap to re-sync this device" : "Get order & chat alerts"}
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400" />
+            </button>
+            {pushStatus ? (
+              <p
+                className={`px-3 text-[11px] font-semibold ${
+                  pushStatus.ok ? "text-emerald-700" : "text-rose-600"
+                }`}
+              >
+                {pushStatus.text}
+              </p>
+            ) : null}
+          </div>
 
           <FeedbackDrawerItem token={authToken} />
 
