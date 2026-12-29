@@ -21,24 +21,24 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
-@Table(name = "users")
+@Table(name="users")
 public class User implements UserDetails {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @GeneratedValue(strategy=GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable=false,unique=true)
     private String email;
 
-    @Column(nullable = false)
+    @Column(nullable=true)
     private String password;
 
-    @Column(nullable = false)
+    @Column(nullable=false)
     private String name;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable=false)
     private Role role;
 
     private String phoneNumber;
@@ -49,57 +49,54 @@ public class User implements UserDetails {
     @UpdateTimestamp
     private LocalDateTime updatedAt;
 
-    // ==========================================
-    // Spring Security UserDetails Implementation
-    // ==========================================
+    @Builder.Default
+    @Column(nullable=false)
+    private Double consumerRating=100.0;
+
+    @Builder.Default
+    @Column(nullable=false)
+    private Double supplierRating=100.0;
+
+    @Builder.Default
+    @Column(nullable=false)
+    private boolean isPhoneVisible=false;
+
+    @Builder.Default
+    @Column(nullable=false)
+    private boolean emailVerified=false;
 
     @Override
-    public Collection<? extends GrantedAuthority> getAuthorities() {
-        // Grants authority in Spring format, e.g., "ROLE_STUDENT", "ROLE_ADMIN"
-        return List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
+    public Collection<? extends GrantedAuthority> getAuthorities(){
+        return List.of(new SimpleGrantedAuthority("ROLE_"+role.name()));
     }
 
     @Override
-    public String getUsername() {
-        // We use email as the unique login username/identifier
+    public String getUsername(){
         return email;
     }
 
     @Override
-    public String getPassword() {
+    public String getPassword(){
         return password;
     }
 
     @Override
-    public boolean isAccountNonExpired() {
+    public boolean isAccountNonExpired(){
         return true;
     }
 
     @Override
-    public boolean isAccountNonLocked() {
+    public boolean isAccountNonLocked(){
         return true;
     }
 
     @Override
-    public boolean isCredentialsNonExpired() {
+    public boolean isCredentialsNonExpired(){
         return true;
     }
 
     @Override
-    public boolean isEnabled() {
+    public boolean isEnabled(){
         return true;
     }
-
-    // Add these fields inside your existing User class
-    @Builder.Default
-    @Column(nullable = false)
-    private Double consumerRating = 100.0;
-
-    @Builder.Default
-    @Column(nullable = false)
-    private Double supplierRating = 100.0;
-
-    @Builder.Default
-    @Column(nullable = false)
-    private boolean isPhoneVisible = false;
 }
