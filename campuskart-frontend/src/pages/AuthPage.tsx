@@ -22,6 +22,22 @@ const API_BASE =
   import.meta.env.VITE_API_URL ||
   "https://helpkart-1.onrender.com";
 
+function decodeJwtPayload(token: string): Record<string, unknown> {
+  try {
+    const part = token.split(".")[1];
+    if (!part) return {};
+    const base64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(
+      base64.length + ((4 - (base64.length % 4)) % 4),
+      "=",
+    );
+    const bytes = Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
 export function AuthPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -95,14 +111,25 @@ export function AuthPage() {
   function completeAuth(
     data: { token?: string; email?: string; name?: string },
     fallbackEmail?: string,
+    fallbackName?: string,
   ) {
     if (!data.token) {
       throw new Error("Login succeeded, but no auth token was returned.");
     }
+    const jwtPayload = decodeJwtPayload(data.token);
+    const jwtEmail =
+      typeof jwtPayload.email === "string"
+        ? jwtPayload.email
+        : typeof jwtPayload.sub === "string"
+          ? jwtPayload.sub
+          : "";
+    const jwtName =
+      typeof jwtPayload.name === "string" ? jwtPayload.name : undefined;
+
     setSession({
       token: data.token,
-      email: data.email || fallbackEmail || email.trim().toLowerCase() || "",
-      name: data.name || name.trim() || undefined,
+      email: (data.email || fallbackEmail || email.trim() || jwtEmail).toLowerCase(),
+      name: data.name || fallbackName || name.trim() || jwtName || undefined,
     });
     navigate("/app/dashboard", { replace: true });
   }
@@ -136,7 +163,13 @@ export function AuthPage() {
         throw new Error(data.message || data.error || "Google sign-in failed.");
       }
 
-      completeAuth(data);
+      const googlePayload = decodeJwtPayload(credentialResponse.credential);
+      const googleEmail =
+        typeof googlePayload.email === "string" ? googlePayload.email : undefined;
+      const googleName =
+        typeof googlePayload.name === "string" ? googlePayload.name : undefined;
+
+      completeAuth(data, googleEmail, googleName);
     } catch (err) {
       setError(getErrorMessage(err, "Google sign-in failed."));
     } finally {
@@ -226,12 +259,14 @@ export function AuthPage() {
       setBusy(true);
       setError(null);
 
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanName = name.trim();
       const res = await fetch(`${API_BASE}/api/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim().toLowerCase(),
+          name: cleanName,
+          email: cleanEmail,
           password,
           otp: otp.trim(),
           verificationToken: otpToken,
@@ -244,7 +279,7 @@ export function AuthPage() {
       }
 
       if (data.token) {
-        completeAuth(data);
+        completeAuth(data, cleanEmail, cleanName);
       } else {
         switchTab("login");
         setNotice("Account created! Please log in.");
