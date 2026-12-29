@@ -9,6 +9,7 @@ import {
   ShoppingCart,
   User,
 } from "lucide-react";
+import { GoogleLogin, type CredentialResponse } from "@react-oauth/google";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { getErrorMessage } from "../utils/errors";
@@ -111,6 +112,36 @@ export function AuthPage() {
     setOtpSent(false);
     setOtpVerified(false);
     setOtpToken(null);
+  }
+
+  async function handleGoogleSuccess(credentialResponse: CredentialResponse) {
+    if (!credentialResponse.credential) {
+      setError("Google sign-in did not return a credential.");
+      return;
+    }
+
+    try {
+      setBusy(true);
+      setError(null);
+      setNotice(null);
+
+      const res = await fetch(`${API_BASE}/api/auth/google`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: credentialResponse.credential }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || data.error || "Google sign-in failed.");
+      }
+
+      completeAuth(data);
+    } catch (err) {
+      setError(getErrorMessage(err, "Google sign-in failed."));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleSendOtp(targetEmail: string, purpose: "REGISTER") {
@@ -332,6 +363,8 @@ export function AuthPage() {
       setBusy(false);
     }
   }
+
+  const showGoogleButton = tab === "register" || loginMode === "password";
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-indigo-100 via-slate-100 to-violet-100 px-4 py-8">
@@ -677,6 +710,30 @@ export function AuthPage() {
             </button>
           </form>
         )}
+
+        {showGoogleButton ? (
+          <>
+            <div className="relative my-5 flex items-center justify-center">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-slate-200" />
+              </div>
+              <span className="relative bg-slate-100 px-3 text-[11px] font-bold uppercase tracking-widest text-slate-400">
+                OR
+              </span>
+            </div>
+
+            <div className="flex justify-center">
+              <GoogleLogin
+                onSuccess={(res) => void handleGoogleSuccess(res)}
+                onError={() => setError("Google sign-in was cancelled or failed.")}
+                theme="outline"
+                size="large"
+                shape="pill"
+                text="continue_with"
+              />
+            </div>
+          </>
+        ) : null}
       </div>
     </div>
   );
